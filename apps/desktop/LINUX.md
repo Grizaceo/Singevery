@@ -17,6 +17,24 @@ Windows. Probado en Omarchy (Arch + Hyprland 0.56, PipeWire).
 | Traducción IA local embebida | `native/llm/llama-server.exe` | `native/llm/llama-server` o el `llama-server` del sistema (PATH) |
 | Clics que atraviesan el widget (modo fantasma / letra sin controles) | `setIgnoreMouseEvents` | Hyprland: propiedad `no_focus` de la ventana; pasar sobre el asa devuelve el control. Otros compositores Wayland: **no** (ver limitaciones) |
 
+## Instalar con un comando (cualquier Linux)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.sh | bash
+```
+
+No pide `sudo` ni necesita FUSE: descarga la última publicación, verifica su
+SHA-256, la deja en `~/.local/share/singevery/` y crea el lanzador y el comando
+`singevery` (`~/.local/bin`). Para desinstalar:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.sh | bash -s -- --uninstall
+```
+
+Opciones útiles: `--version X.Y.Z` (una versión concreta), `--channel stable`
+(solo la última sin sufijo `-beta`), `--local` (instala el build de este repo) y
+`--prefix RUTA`.
+
 ## Instalar como app del escritorio (Omarchy y cualquier Linux)
 
 Desde el repo, sin sudo:
@@ -34,6 +52,16 @@ como comando `singevery` (`~/.local/bin`). Instala la carpeta desempaquetada en
 responden en ~0.4 s. Para actualizar, vuelve a ejecutar `npm run install:linux`
 (cierra sola la versión abierta). Los ajustes, la caché y el `.env` viven en
 `~/.config/singevery-desktop/` y no se tocan.
+
+## Instalar en Debian/Ubuntu (.deb)
+
+```bash
+sudo apt install ./Singevery-<versión>-amd64.deb
+```
+
+Instala la app en `/opt/Singevery` y el comando `singevery` en `/usr/bin`. Se
+genera con `npm run package:linux:deb` (necesita fpm, que electron-builder
+descarga solo).
 
 ## Instalar (AppImage)
 

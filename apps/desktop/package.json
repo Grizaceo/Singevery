@@ -4,6 +4,7 @@
   "version": "0.2.1-beta.4",
   "description": "Transparent desktop widget that recognizes music (Shazam/AudD) and shows synced karaoke lyrics with romaji — sing along without blocking your screen.",
   "author": "Gris",
+  "homepage": "https://github.com/Grizaceo/Singevery",
   "license": "Apache-2.0",
   "main": "dist-electron/electron/main.js",
   "desktopName": "singevery.desktop",
@@ -42,6 +43,9 @@
     "package:signed": "node scripts/package-signed.cjs",
     "package:full": "npm run build:smtc && npm run package",
     "package:linux": "npm run build && npm run notices && node scripts/verify-package.cjs --inputs-linux && electron-builder --linux --config electron-builder.yml && node scripts/verify-package.cjs --output-linux",
+    "package:linux:deb": "npm run build && npm run notices && node scripts/verify-package.cjs --inputs-linux && electron-builder --linux deb --config electron-builder.yml && node scripts/verify-package.cjs --output-deb",
+    "package:linux:all": "npm run package:linux && npm run package:linux:deb",
+    "package:portable": "node scripts/make-portable.cjs",
     "install:linux": "npm run package:linux && bash scripts/install-linux.sh"
   },
   "dependencies": {

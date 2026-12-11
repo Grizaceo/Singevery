@@ -56,6 +56,14 @@ jobs:
         working-directory: apps/desktop
         run: npm run package:full
 
+      # Portable: el mismo win-unpacked, comprimido en un zip. Quien solo
+      # quiere PROBAR la app lo descomprime y ejecuta Singevery.exe: sin
+      # instalador, sin permisos de administrador y sin el aviso de
+      # SmartScreen que da el Setup.exe al ir sin firmar.
+      - name: Build portable zip
+        working-directory: apps/desktop
+        run: npm run package:portable
+
       # Si el sidecar no quedó dentro del paquete, el instalador "funciona"
       # pero pierde la mejor fuente de sincronía. Mejor fallar aquí.
       - name: Verify SMTC sidecar was bundled
@@ -114,7 +122,60 @@ jobs:
           draft: false
           generate_release_notes: true
           body_path: release-notes.md
-          # Los binarios de Linux (AppImage y tar.gz) y el video de demo se suben
-          # después a esta misma release con `gh release upload` (ver docs/RELEASING.md).
+          # Los binarios de Linux (AppImage, tar.gz y .deb) se suben en el
+          # job release-linux; el video de demo se sube a mano con
+          # `gh release upload` (ver docs/RELEASING.md).
           files: |
             apps/desktop/release/Singevery-Setup-*.exe
+            apps/desktop/release/Singevery-Portable-*.zip
+            apps/desktop/release/Singevery-Portable-*.zip.sha256.txt
+
+  # Binarios de Linux. Corre DESPUÉS del job de Windows porque sube los
+  # archivos a la release, que todavía no existe cuando este job arranca.
+  # Así el .deb (sudo apt install ./Singevery.deb), el AppImage y el .tar.gz
+  # quedan publicados en cada tag, sin que nadie los suba a mano.
+  release-linux:
+    needs: release-windows
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Package Linux (AppImage + tar.gz)
+        working-directory: apps/desktop
+        run: npm run package:linux
+
+      # El .deb va aparte porque necesita fpm (electron-builder lo descarga).
+      # Si la red falla, el AppImage ya quedó arriba: no se pierde la release.
+      - name: Package .deb (Debian/Ubuntu)
+        working-directory: apps/desktop
+        run: npm run package:linux:deb
+
+      - name: Upload Linux artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" \
+            release/Singevery-*.AppImage \
+            release/Singevery-*.AppImage.sha256.txt \
+            release/Singevery-*-x64.tar.gz \
+            release/Singevery-*-x64.tar.gz.sha256.txt \
+            release/Singevery-*.deb \
+            release/Singevery-*.deb.sha256.txt \
+            --clobber
+          echo "Binarios de Linux publicados en la release ${GITHUB_REF_NAME}"
+

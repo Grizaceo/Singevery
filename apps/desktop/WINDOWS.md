@@ -91,6 +91,31 @@ Para entregarlo a terceros usa `npm run package:full`, que además recompila el
 sidecar SMTC **autocontenido** — si no, el equipo destino necesita .NET 8
 instalado o pierde la sincronía por SMTC.
 
+### Versión portable (sin instalador)
+
+```powershell
+npm run package:portable
+```
+
+Genera `apps\desktop\release\Singevery-Portable-<version>.zip`: el mismo
+`win-unpacked` comprimido. Quien solo quiere **probar** la app lo descomprime y
+ejecuta `Singevery.exe`: sin instalador, sin permisos de administrador y sin el
+aviso de SmartScreen que da el Setup.exe al ir sin firmar. El zip y el
+instalador llevan exactamente el mismo código.
+
+### Instalar en el equipo de otra persona (un comando)
+
+```powershell
+irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 | iex
+```
+
+Descarga la portable publicada, la deja en `%LOCALAPPDATA%\Singevery` y crea
+los accesos directos del menú de inicio y del escritorio. Para desinstalar:
+
+```powershell
+irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 -OutFile install.ps1; ./install.ps1 -Uninstall
+```
+
 ## 5. SMTC — el reproductor del SO como reloj maestro (recomendado)
 
 El **sidecar SMTC** (C# / .NET 8) lee la sesión de medios de Windows
@@ -133,6 +158,26 @@ reproduce algo en Spotify o en el navegador: play/pausa/seek/skip deben seguir
 al instante sin deriva, y la metadata dispara el prefetch de la letra a la
 caché. Mira la consola del main: `[smtc]` indica estado; si dice "sidecar no
 encontrado", revisa la ruta o compílalo.
+
+## HUD: regresión al minimizar Chrome y resize
+
+El asa y la letra son elementos del mismo `BrowserWindow`, no ventanas hijas
+ancladas a Chrome. El asa ahora conserva contraste en reposo y en modo fantasma;
+el HUD admite redimensionado desde las cuatro esquinas, con la opuesta fija y
+mínimo de 320×200. Las esquinas no interceptan clics con la chrome oculta.
+
+Validación local (no sustituye Windows): `npm test -- --maxWorkers=1`,
+`npm run build` y `python tests/run_hud_corners.py`. Esta última requiere Chromium,
+Python `websockets` y `TMPDIR`; usa componentes/CSS reales con IPC sintético y un
+perfil headless aislado, no abre el navegador personal.
+
+**Pendiente de validación nativa:** reproducir música en Chrome con SingEvery
+expandido; minimizar/restaurar Chrome sobre escritorio claro y oscuro, tanto en
+modo normal como fantasma. El asa debe seguir dibujada y permitir recuperar y
+mover el HUD. Probar también agrandar/achicar desde cada esquina, llegar al mínimo
+y repetir en un segundo monitor con distinto escalado. La prueba headless no
+valida DWM, z-order, click-through nativo ni empaquetado Windows. La mejora de
+contraste no demuestra por sí sola la causa del reporte original.
 
 ## Troubleshooting
 

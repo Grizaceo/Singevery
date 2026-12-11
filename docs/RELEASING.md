@@ -26,16 +26,17 @@
    - `npm ci` in `apps/desktop`
    - `npm run lint` + `npm test` (quality gate — no red tests reach users)
    - `npm run package:full` → self-contained SMTC sidecar + NSIS installer
+   - `npm run package:portable` → `Singevery-Portable-X.Y.Z.zip` (probar sin instalar)
    - verifies `apps/desktop/build/smtc-dist/espejo-smtc.exe` exists and smoke-tests the packaged app before publishing
-   - Uploads `Singevery-Setup-X.Y.Z.exe` to [GitHub Releases](https://github.com/Grizaceo/Singevery/releases).
-5. **Linux and the demo video** are added to the same release from a Linux machine:
+   - Uploads `Singevery-Setup-X.Y.Z.exe` and `Singevery-Portable-X.Y.Z.zip` to [GitHub Releases](https://github.com/Grizaceo/Singevery/releases).
+5. **Linux** is built by the same workflow on `ubuntu-latest` (job `release-linux`, que corre después del de Windows porque sube los archivos a la release que este crea):
+   - `npm run package:linux` → `Singevery-X.Y.Z-x86_64.AppImage` + `Singevery-X.Y.Z-x64.tar.gz`
+   - `npm run package:linux:deb` → `Singevery-X.Y.Z-amd64.deb` (Debian/Ubuntu)
+   - cada artefacto se publica con su `.sha256.txt`
+6. **The demo video** is still added by hand from a Linux machine:
    ```bash
    cd apps/desktop && npm run install:linux   # builds, verifies and installs; artifacts stay in release/
-   gh release upload vX.Y.Z \
-     release/Singevery-X.Y.Z-x86_64.AppImage \
-     release/Singevery-X.Y.Z-x86_64.AppImage.sha256.txt \
-     release/Singevery-X.Y.Z-x64.tar.gz \
-     path/to/singevery-trailer.mp4
+   gh release upload vX.Y.Z path/to/singevery-trailer.mp4
    ```
 
 The README embeds **`docs/demo.gif`** inline (GitHub does not play MP4 from release URLs without downloading) and links to the full trailer attached to the release. Videos are never committed: anything over a few MB lives as a release asset. Older demos stay attached to the release they shipped with (the v0.1.0 videos are on [v0.1.0](https://github.com/Grizaceo/Singevery/releases/tag/v0.1.0)); the old GIF is in `docs/archive/`.

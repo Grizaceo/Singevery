@@ -65,6 +65,11 @@
     padding: 0 1.25rem;
   }
 
+  /* .wrap es una clase y section es un elemento: sin esto, el padding de
+     .wrap (definido después) ganaba y las secciones perdían su aire
+     vertical, dejando los títulos pegados al bloque de arriba. */
+  section.wrap { padding: 3.4rem 1.25rem; }
+
   /* ---------- Barra superior ---------- */
   header.top {
     position: sticky;
@@ -361,6 +366,128 @@
   .notice p { margin: 0.3rem 0 0; color: var(--muted); font-size: 0.92rem; }
   .notice strong { color: var(--text); }
 
+  /* ---------- Instalación en un comando ---------- */
+  .install-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-soft);
+    overflow: hidden;
+  }
+
+  .tabs { display: flex; border-bottom: 1px solid var(--border); }
+
+  .tab-btn {
+    flex: 1;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    font: inherit;
+    font-weight: 650;
+    padding: 0.9rem 1rem;
+    cursor: pointer;
+    transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  }
+
+  .tab-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.035); }
+  .tab-btn[aria-selected="true"] {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+    background: rgba(124, 92, 255, 0.10);
+  }
+
+  .tab-panel { padding: 1.4rem; }
+  .tab-panel[hidden] { display: none; }
+
+  .cmd {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.8rem 0.9rem 0.8rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #08080d;
+  }
+
+  .cmd code {
+    flex: 1;
+    overflow-x: auto;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.83rem;
+    color: #dbe7ff;
+  }
+
+  .copy {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 0.34rem 0.7rem;
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.18s ease, color 0.18s ease;
+  }
+
+  .copy:hover { border-color: var(--accent); }
+  .copy.done { color: #7ee787; border-color: rgba(126, 231, 135, 0.5); }
+
+  .dl-list { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+
+  .dl {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    padding: 0.52rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 650;
+    transition: border-color 0.18s ease, transform 0.18s ease;
+  }
+
+  .dl:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .dl small { color: var(--muted); font-weight: 500; font-size: 0.77rem; }
+
+  .install-note { margin: 0 0 0.85rem; color: var(--muted); font-size: 0.9rem; }
+  .install-note:last-child { margin: 0.9rem 0 0; }
+  .install-note code {
+    padding: 0.1rem 0.35rem;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.07);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85em;
+  }
+
+  /* ---------- Preguntas frecuentes ---------- */
+  .faq { display: grid; gap: 0.7rem; }
+
+  .faq details {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+    padding: 0.9rem 1.1rem;
+  }
+
+  .faq summary { cursor: pointer; font-weight: 650; list-style: none; }
+  .faq summary::-webkit-details-marker { display: none; }
+  /* Chevron con › y rotación: los glifos ▸/▾ no existen en todas las
+     fuentes y salían como cuadros vacíos. */
+  .faq summary::before {
+    content: "\203A";
+    display: inline-block;
+    margin-right: 0.4rem;
+    color: var(--accent);
+    transition: transform 0.18s ease;
+  }
+  .faq details[open] summary::before { transform: rotate(90deg); }
+  .faq p { margin: 0.6rem 0 0; color: var(--muted); font-size: 0.92rem; }
+
   /* ---------- CTA final ---------- */
   .final {
     text-align: center;
@@ -394,6 +521,11 @@
     .p-row .l, .p-row .r { text-align: left; }
     .parallel-head { display: none; }
     .btn { width: 100%; }
+    /* El comando se parte en varias líneas: en el móvil no hay ancho para
+       una sola, y sin esto quedaría cortado sin forma de leerlo entero. */
+    .cmd { flex-direction: column; align-items: stretch; }
+    .cmd code { white-space: normal; word-break: break-all; }
+    .copy { align-self: flex-end; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -424,7 +556,7 @@
 
   <!-- =================== HERO =================== -->
   <div class="wrap hero">
-    <span class="eyebrow" data-i18n="hero.eyebrow">Windows · Gratis y de código abierto</span>
+    <span class="eyebrow" data-i18n="hero.eyebrow">Windows · Linux · Gratis y de código abierto</span>
     <h1>
       <span data-i18n="hero.title1">Canta cualquier canción,</span><br />
       <span class="grad" data-i18n="hero.title2">aunque no leas el idioma</span>
@@ -438,12 +570,12 @@
     <div class="cta-row">
       <a class="btn btn-primary" id="download"
          href="https://github.com/Grizaceo/Singevery/releases/latest">
-        <span data-i18n="hero.download">Descargar para Windows</span>
+        <span data-i18n="hero.download">Descargar</span>
       </a>
-      <a class="btn btn-ghost" href="#how" data-i18n="hero.how">Cómo funciona</a>
+      <a class="btn btn-ghost" href="#install" data-i18n="hero.install">Instalar en un comando</a>
     </div>
     <p class="cta-note" data-i18n="hero.note">
-      Windows 10/11 · <span id="relmeta"></span>El reconocimiento funciona sin registrarse ni poner ninguna clave.
+      Windows 10/11 · Linux x64 · <span id="relmeta"></span>El reconocimiento funciona sin registrarse ni poner ninguna clave.
     </p>
 
     <div class="demo">
@@ -451,6 +583,80 @@
            loading="lazy" width="760" height="428" />
     </div>
   </div>
+
+  <!-- =================== INSTALAR =================== -->
+  <section class="wrap" id="install">
+    <h2 data-i18n="install.title">Instálala en un comando</h2>
+    <p class="section-sub" data-i18n="install.sub">
+      Sin compilar, sin permisos de administrador y sin avisos raros.
+    </p>
+
+    <div class="install-box">
+      <div class="tabs" role="tablist" aria-label="Sistema operativo">
+        <button class="tab-btn" type="button" role="tab" id="tab-win"
+                aria-controls="panel-win" aria-selected="true">Windows</button>
+        <button class="tab-btn" type="button" role="tab" id="tab-linux"
+                aria-controls="panel-linux" aria-selected="false">Linux</button>
+      </div>
+
+      <div class="tab-panel" role="tabpanel" id="panel-win" aria-labelledby="tab-win">
+        <p class="install-note" data-i18n="install.win.note">
+          Instala la versión <strong>portable</strong>: se descomprime y se ejecuta, sin instalador
+          y sin el aviso de SmartScreen. Queda en el menú de inicio y en el escritorio.
+        </p>
+        <div class="cmd">
+          <code>irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 | iex</code>
+          <button class="copy" type="button" data-copy="irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 | iex"
+                  data-i18n="install.copy">Copiar</button>
+        </div>
+        <div class="dl-list">
+          <a class="dl" id="dl-portable" href="https://github.com/Grizaceo/Singevery/releases/latest">
+            <span data-i18n="install.win.dl2">Portable .zip</span>
+            <small data-i18n="install.win.dl2s">sin instalar</small>
+          </a>
+          <a class="dl" id="dl-setup" href="https://github.com/Grizaceo/Singevery/releases/latest">
+            <span data-i18n="install.win.dl1">Instalador .exe</span>
+            <small data-i18n="install.win.dl1s">con menú de desinstalar</small>
+          </a>
+        </div>
+        <p class="install-note" data-i18n="install.win.note2">
+          ¿Prefieres el instalador? Va sin firmar, así que Windows dirá
+          <em>"Windows protegió tu PC"</em>: pulsa <em>Más información → Ejecutar de todas formas</em>.
+          El código es abierto y puedes revisarlo.
+        </p>
+      </div>
+
+      <div class="tab-panel" role="tabpanel" id="panel-linux" aria-labelledby="tab-linux" hidden>
+        <p class="install-note" data-i18n="install.linux.note">
+          Se instala en tu usuario: <strong>no pide sudo</strong>, no necesita FUSE y queda en el
+          lanzador con el comando <code>singevery</code>.
+        </p>
+        <div class="cmd">
+          <code>curl -fsSL https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.sh | bash</code>
+          <button class="copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.sh | bash"
+                  data-i18n="install.copy">Copiar</button>
+        </div>
+        <div class="dl-list">
+          <a class="dl" id="dl-deb" href="https://github.com/Grizaceo/Singevery/releases/latest">
+            <span data-i18n="install.linux.dl1">.deb</span>
+            <small data-i18n="install.linux.dl1s">Debian · Ubuntu</small>
+          </a>
+          <a class="dl" id="dl-appimage" href="https://github.com/Grizaceo/Singevery/releases/latest">
+            <span data-i18n="install.linux.dl2">AppImage</span>
+            <small data-i18n="install.linux.dl2s">un solo archivo</small>
+          </a>
+          <a class="dl" id="dl-tar" href="https://github.com/Grizaceo/Singevery/releases/latest">
+            <span data-i18n="install.linux.dl3">.tar.gz</span>
+            <small data-i18n="install.linux.dl3s">el más rápido de arrancar</small>
+          </a>
+        </div>
+        <p class="install-note" data-i18n="install.linux.note2">
+          En Debian o Ubuntu también puedes instalarlo como paquete del sistema:
+          <code>sudo apt install ./Singevery-&lt;versión&gt;-amd64.deb</code>.
+        </p>
+      </div>
+    </div>
+  </section>
 
   <!-- =================== QUÉ HACE =================== -->
   <section class="wrap" id="features">
@@ -559,6 +765,57 @@
     </div>
   </section>
 
+  <!-- =================== PREGUNTAS =================== -->
+  <section class="wrap" id="faq">
+    <h2 data-i18n="faq.title">Preguntas frecuentes</h2>
+    <p class="section-sub" data-i18n="faq.sub">Lo que suelen preguntar antes de instalar.</p>
+
+    <div class="faq">
+      <details>
+        <summary data-i18n="faq.1.q">¿Tengo que crear una cuenta o pagar?</summary>
+        <p data-i18n="faq.1.a">
+          No. Singevery es gratis y de código abierto, y no pide registro. El reconocimiento de
+          canciones usa Shazam y funciona sin ninguna clave. La traducción tiene un tope diario
+          gratuito (unas 3 canciones al día, 30 si agregas tu email); con tu propia clave de DeepL
+          o Google, o con un modelo local en tu equipo, el tope desaparece.
+        </p>
+      </details>
+      <details>
+        <summary data-i18n="faq.2.q">¿Sirve con Spotify, YouTube o un juego?</summary>
+        <p data-i18n="faq.2.a">
+          Sí. Singevery escucha el audio que suena en tu PC (no necesita saber de qué reproductor
+          viene), así que funciona con Spotify, con un navegador, con un video o con un juego. En
+          los juegos, úsalo en <em>pantalla completa sin bordes</em>.
+        </p>
+      </details>
+      <details>
+        <summary data-i18n="faq.3.q">¿Graba mi micrófono o mi pantalla?</summary>
+        <p data-i18n="faq.3.a">
+          No guarda ninguna grabación. Solo manda un fragmento corto de audio al servicio de
+          reconocimiento para identificar la canción, y el resto se procesa en tu equipo. Los
+          detalles están en la <a href="https://github.com/Grizaceo/Singevery/blob/main/PRIVACIDAD_Y_DATOS.md"
+          target="_blank" rel="noopener">política de privacidad</a>.
+        </p>
+      </details>
+      <details>
+        <summary data-i18n="faq.4.q">¿En qué sistemas funciona?</summary>
+        <p data-i18n="faq.4.a">
+          Windows 10/11 (x64) y Linux (x64, con Wayland o X11). En Linux está probado en Omarchy
+          con Hyprland; el clic que atraviesa el overlay necesita Hyprland. macOS y móvil no están
+          soportados todavía.
+        </p>
+      </details>
+      <details>
+        <summary data-i18n="faq.5.q">¿Las letras siempre están disponibles?</summary>
+        <p data-i18n="faq.5.a">
+          No: Singevery no aloja letras, las busca en servicios públicos y las guarda en tu
+          equipo para no repetir la consulta. La cobertura depende de la canción y de su idioma,
+          y no todas vienen sincronizadas al segundo.
+        </p>
+      </details>
+    </div>
+  </section>
+
   <!-- =================== HONESTIDAD =================== -->
   <section class="wrap">
     <h2 data-i18n="fine.title">Lo que conviene saber antes</h2>
@@ -571,7 +828,7 @@
         <span class="ico">🛡️</span>
         <div>
           <strong data-i18n="fine.1.h">Windows va a mostrar un aviso</strong>
-          <p data-i18n="fine.1.p">El instalador no está firmado con un certificado de código, así que SmartScreen dirá "Windows protegió tu PC". Pulsa <em>Más información → Ejecutar de todos modos</em>. El código es abierto y puedes revisarlo.</p>
+          <p data-i18n="fine.1.p">El instalador .exe no está firmado con un certificado de código, así que SmartScreen dirá "Windows protegió tu PC". Pulsa <em>Más información → Ejecutar de todos modos</em>. Si solo quieres probarla, usa la <em>versión portable</em> (un .zip): se descomprime y se ejecuta, sin instalador y sin aviso. El código es abierto y puedes revisarlo.</p>
         </div>
       </div>
       <div class="notice">
@@ -584,8 +841,8 @@
       <div class="notice">
         <span class="ico">🪟</span>
         <div>
-          <strong data-i18n="fine.3.h">Por ahora solo Windows</strong>
-          <p data-i18n="fine.3.p">La sincronización fina se apoya en el reproductor del sistema de Windows 10/11. Todavía no hay versión de macOS, Linux ni móvil.</p>
+          <strong data-i18n="fine.3.h">Windows y Linux, no macOS</strong>
+          <p data-i18n="fine.3.p">Corre en Windows 10/11 y en Linux (x64, con Wayland o X11; probado en Omarchy con Hyprland). Todavía no hay versión de macOS ni de móvil. En Linux, el modo fantasma (que deja pasar los clics) necesita Hyprland.</p>
         </div>
       </div>
       <div class="notice">
@@ -614,8 +871,9 @@
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="https://github.com/Grizaceo/Singevery/releases/latest">
-          <span data-i18n="final.download">Descargar para Windows</span>
+          <span data-i18n="final.download">Descargar</span>
         </a>
+        <a class="btn btn-ghost" href="#install" data-i18n="final.install">Instalar en un comando</a>
         <a class="btn btn-ghost" href="https://github.com/Grizaceo/Singevery/blob/main/GUIA_DE_USO.md"
            target="_blank" rel="noopener" data-i18n="final.guide">Leer la guía de uso</a>
       </div>
@@ -633,7 +891,7 @@
       <a href="https://github.com/Grizaceo/Singevery/issues" target="_blank" rel="noopener" data-i18n="foot.issues">Reportar un problema</a>
     </div>
     <p data-i18n="foot.copy">
-      Singevery — licencia MIT. Hecho por Gris. No afiliado a Spotify, YouTube, Shazam ni Apple.
+      Singevery — licencia Apache-2.0. Hecho por Gris. No afiliado a Spotify, YouTube, Shazam ni Apple.
     </p>
   </div>
 </footer>
@@ -648,13 +906,42 @@
   // ---------------------------------------------------------------------
   var EN = {
     'meta.desc': 'Transparent karaoke teleprompter: recognizes the song playing and shows synced lyrics, with furigana, romaji and translation.',
-    'hero.eyebrow': 'Windows · Free and open source',
+    'hero.eyebrow': 'Windows · Linux · Free and open source',
     'hero.title1': 'Sing any song,',
     'hero.title2': "even if you can't read the language",
     'hero.sub': 'Singevery listens to what plays on your PC, recognizes the song and shows synced lyrics over your desktop — with furigana, romaji and translation side by side. Works with Spotify, YouTube or anything else.',
-    'hero.download': 'Download for Windows',
-    'hero.how': 'How it works',
-    'hero.note': 'Windows 10/11 · <span id="relmeta"></span>Recognition works with no sign-up and no API key.',
+    'hero.download': 'Download',
+    'hero.install': 'Install with one command',
+    'hero.note': 'Windows 10/11 · Linux x64 · <span id="relmeta"></span>Recognition works with no sign-up and no API key.',
+    'install.title': 'Install it with one command',
+    'install.sub': 'No compiling, no admin rights, no scary warnings.',
+    'install.copy': 'Copy',
+    'install.win.note': 'Installs the <strong>portable</strong> build: unzip and run, no installer and no SmartScreen warning. It ends up in your Start menu and on your desktop.',
+    'install.win.dl1': 'Installer .exe',
+    'install.win.dl1s': 'with uninstaller',
+    'install.win.dl2': 'Portable .zip',
+    'install.win.dl2s': 'no install',
+    'install.win.note2': 'Prefer the installer? It is unsigned, so Windows will say <em>"Windows protected your PC"</em>: click <em>More info → Run anyway</em>. The source is open and you can review it.',
+    'install.linux.note': 'It installs in your user account: <strong>no sudo</strong>, no FUSE needed, and it shows up in your launcher with the <code>singevery</code> command.',
+    'install.linux.dl1': '.deb',
+    'install.linux.dl1s': 'Debian · Ubuntu',
+    'install.linux.dl2': 'AppImage',
+    'install.linux.dl2s': 'single file',
+    'install.linux.dl3': '.tar.gz',
+    'install.linux.dl3s': 'fastest to start',
+    'install.linux.note2': 'On Debian or Ubuntu you can also install it as a system package: <code>sudo apt install ./Singevery-&lt;version&gt;-amd64.deb</code>.',
+    'faq.title': 'Frequently asked questions',
+    'faq.sub': 'What people usually ask before installing.',
+    'faq.1.q': 'Do I need an account or a payment?',
+    'faq.1.a': 'No. Singevery is free and open source, and it asks for no sign-up. Song recognition runs on Shazam and works without any key. Free translation has a daily cap (about 3 songs a day, 30 if you add your email); your own DeepL or Google key, or a local model on your machine, removes the cap.',
+    'faq.2.q': 'Does it work with Spotify, YouTube or a game?',
+    'faq.2.a': 'Yes. Singevery listens to the audio playing on your PC (it does not need to know which player it comes from), so it works with Spotify, a browser, a video or a game. For games, use it in <em>borderless fullscreen</em>.',
+    'faq.3.q': 'Does it record my microphone or my screen?',
+    'faq.3.a': 'No recording is ever saved. Only a short audio clip is sent to the recognition service to identify the song; everything else is processed on your machine. See the <a href="https://github.com/Grizaceo/Singevery/blob/main/PRIVACIDAD_Y_DATOS.md" target="_blank" rel="noopener">privacy policy</a> for details.',
+    'faq.4.q': 'Which systems does it run on?',
+    'faq.4.a': 'Windows 10/11 (x64) and Linux (x64, Wayland or X11). On Linux it is tested on Omarchy with Hyprland; click-through needs Hyprland. macOS and mobile are not supported yet.',
+    'faq.5.q': 'Are the lyrics always available?',
+    'faq.5.a': 'Not always: Singevery does not host lyrics, it looks them up on public services and caches them on your machine. Coverage depends on the song and its language, and not every lyric is synced to the second.',
     'feat.title': 'What it does',
     'feat.sub': 'A transparent teleprompter that stays on top of whatever you are doing, without covering your screen.',
     'feat.1.h': 'Knows what is playing',
@@ -700,24 +987,25 @@
     'fine.title': 'Worth knowing first',
     'fine.sub': 'No fine print: here is what you will run into.',
     'fine.1.h': 'Windows will show a warning',
-    'fine.1.p': 'The installer is not signed with a code certificate, so SmartScreen will say "Windows protected your PC". Click <em>More info → Run anyway</em>. The source is open and you can review it.',
+    'fine.1.p': 'The .exe installer is not signed with a code certificate, so SmartScreen will say "Windows protected your PC". Click <em>More info → Run anyway</em>. If you only want to try it, use the <em>portable build</em> (a .zip): unzip and run, no installer and no warning. The source is open and you can review it.',
     'fine.2.h': 'What do you need to set up?',
     'fine.2.p': 'Nothing. Recognizing songs, showing lyrics and translating them all work out of the box. The free translation has a daily cap of about 3 songs (30 if you add your email). For unlimited, private translation you can run a <em>local model</em> on your own machine; a DeepL or Google key also removes the cap.',
-    'fine.3.h': 'Windows only for now',
-    'fine.3.p': 'Fine-grained sync relies on the Windows 10/11 system media player. There is no macOS, Linux or mobile build yet.',
+    'fine.3.h': 'Windows and Linux, no macOS',
+    'fine.3.p': 'It runs on Windows 10/11 and on Linux (x64, with Wayland or X11; tested on Omarchy with Hyprland). There is no macOS or mobile build yet. On Linux, click-through mode needs Hyprland.',
     'fine.4.h': 'Lyrics come from third parties',
     'fine.4.p': 'Singevery does not host lyrics: it looks them up on public services and caches them on your machine. Rights belong to their authors.',
     'fine.5.h': 'About gaming with the overlay',
     'fine.5.p': 'Works on top of games in <em>borderless fullscreen</em>, and moves with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+arrows even when the game holds the mouse. In <em>exclusive fullscreen</em> Windows lets nothing draw on top: switch the game to borderless.',
     'final.title': 'Try it with whatever is playing right now',
     'final.sub': 'Free, open source, no account needed.',
-    'final.download': 'Download for Windows',
+    'final.download': 'Download',
+    'final.install': 'Install with one command',
     'final.guide': 'Read the user guide',
     'foot.releases': 'Releases',
     'foot.guide': 'User guide',
     'foot.legal': 'Legal notice',
     'foot.issues': 'Report an issue',
-    'foot.copy': 'Singevery — MIT license. Made by Gris. Not affiliated with Spotify, YouTube, Shazam or Apple.'
+    'foot.copy': 'Singevery — Apache-2.0 license. Made by Gris. Not affiliated with Spotify, YouTube, Shazam or Apple.'
   };
 
   var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-i18n]'));
@@ -765,8 +1053,55 @@
   if (initial === 'en') applyLang('en');
 
   // ---------------------------------------------------------------------
-  // Versión publicada. El botón ya apunta a /releases/latest (funciona sin
-  // JS); esto solo añade el número y el enlace directo al .exe si existe.
+  // Pestañas Windows / Linux y botón "copiar".
+  // ---------------------------------------------------------------------
+  Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (btn) {
+    btn.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (other) {
+        var selected = other === btn;
+        other.setAttribute('aria-selected', String(selected));
+        var panel = document.getElementById(other.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !selected;
+      });
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (btn) {
+    btn.addEventListener('click', function () {
+      var text = btn.getAttribute('data-copy') || '';
+      var done = function () {
+        var original = btn.getAttribute('data-copy-label') || btn.textContent;
+        btn.setAttribute('data-copy-label', original);
+        btn.textContent = '✓';
+        btn.classList.add('done');
+        setTimeout(function () {
+          btn.textContent = original;
+          btn.classList.remove('done');
+        }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        // Sin permiso de portapapeles (http o navegador viejo): a mano.
+        var area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); } catch (e) { /* noop */ }
+        document.body.removeChild(area);
+        done();
+      }
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // Versión publicada. Los botones ya apuntan a /releases/latest (funciona
+  // sin JS); esto solo añade el número y el enlace directo a cada
+  // artefacto (.exe, portable, .deb, AppImage, .tar.gz) cuando existe.
+  //
+  // Se consulta la LISTA de releases y no /releases/latest: las versiones
+  // de Singevery son betas (v0.2.1-beta.x), y GitHub marca las betas como
+  // prerelease, así que /releases/latest se quedaría en la última estable.
   // ---------------------------------------------------------------------
   var release = null;
 
@@ -775,19 +1110,36 @@
     var slot = document.getElementById('relmeta');
     if (slot) slot.textContent = release.tag + ' · ';
     var btn = document.getElementById('download');
-    if (btn && release.url) btn.setAttribute('href', release.url);
+    if (btn && release.setup) btn.setAttribute('href', release.setup);
   }
 
-  fetch('https://api.github.com/repos/Grizaceo/Singevery/releases/latest', {
+  function setLink(id, url) {
+    var el = document.getElementById(id);
+    if (el && url) el.setAttribute('href', url);
+  }
+
+  fetch('https://api.github.com/repos/Grizaceo/Singevery/releases?per_page=5', {
     headers: { Accept: 'application/vnd.github+json' }
   })
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (data) {
-      if (!data || !data.tag_name) return;
-      var asset = (data.assets || []).filter(function (a) {
-        return /\.exe$/i.test(a.name || '');
-      })[0];
-      release = { tag: data.tag_name, url: asset ? asset.browser_download_url : null };
+    .then(function (list) {
+      if (!list || !list.length) return;
+      var data = list[0];
+      if (!data.tag_name) return;
+      var assets = data.assets || [];
+      var find = function (re) {
+        var hit = assets.filter(function (a) { return re.test(a.name || ''); })[0];
+        return hit ? hit.browser_download_url : null;
+      };
+      release = {
+        tag: data.tag_name,
+        setup: find(/^Singevery-Setup-.*\.exe$/i)
+      };
+      setLink('dl-setup', release.setup);
+      setLink('dl-portable', find(/^Singevery-Portable-.*\.zip$/i));
+      setLink('dl-deb', find(/\.deb$/i));
+      setLink('dl-appimage', find(/\.AppImage$/i));
+      setLink('dl-tar', find(/\.tar\.gz$/i));
       showRelease();
     })
     .catch(function () { /* sin red o límite de API: el enlace estático sirve igual */ });

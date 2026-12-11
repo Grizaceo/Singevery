@@ -16,11 +16,26 @@ Public beta. It runs on **Windows (x64)** and **Linux (x64, Wayland or X11)**; t
 
 ## Quickstart
 
-1. Download the latest build from **[Releases](https://github.com/Grizaceo/Singevery/releases/latest)**:
-   - **Windows:** `Singevery-Setup-x.y.z.exe`. The installer is not code-signed, so SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**.
-   - **Linux:** `Singevery-x.y.z-x86_64.AppImage` (`chmod +x` it and run it), or the `.tar.gz`. Details in [`apps/desktop/LINUX.md`](apps/desktop/LINUX.md) (Spanish).
-2. Play music (Spotify, a browser, a game…) and click the **SING** pill, or press **Ctrl+Alt+S**.
-3. The song is recognized in a few seconds and the lyrics follow it. Open **⚙ Settings** to change color, size, opacity and more.
+**Windows (10/11)** — one command, no admin rights, no SmartScreen warning:
+
+```powershell
+irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 | iex
+```
+
+It downloads the portable build, unpacks it into `%LOCALAPPDATA%\Singevery` and creates the Start Menu and desktop shortcuts. Prefer a classic install? Download `Singevery-Setup-x.y.z.exe` from **[Releases](https://github.com/Grizaceo/Singevery/releases/latest)**; it is not code-signed, so SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**.
+
+**Linux (x64)** — one command, no `sudo`, no FUSE:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.sh | bash
+```
+
+It installs into `~/.local/share/singevery`, adds the `singevery` command and the launcher. On Debian/Ubuntu you can also install it as a system package: `sudo apt install ./Singevery-x.y.z-amd64.deb`. Details in [`apps/desktop/LINUX.md`](apps/desktop/LINUX.md) (Spanish).
+
+Then:
+
+1. Play music (Spotify, a browser, a game…) and click the **SING** pill, or press **Ctrl+Alt+S**.
+2. The song is recognized in a few seconds and the lyrics follow it. Open **⚙ Settings** to change color, size, opacity and more.
 
 From source (needs a recent Node.js LTS):
 

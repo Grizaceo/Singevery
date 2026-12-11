@@ -3,6 +3,7 @@ const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { installerListing } = require('./installer-listing.cjs');
+const { findSevenZip } = require('./find-7za.cjs');
 
 const appRoot = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8'));
@@ -43,50 +44,6 @@ function verifySelfContained(directory) {
     ok = false;
   }
   return ok;
-}
-
-function findExecutable(root, filename, depth = 6) {
-  if (!root || depth < 0 || !fs.existsSync(root)) return null;
-  try {
-    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      const candidate = path.join(root, entry.name);
-      if (entry.isFile() && entry.name.toLowerCase() === filename.toLowerCase()) return candidate;
-      if (entry.isDirectory()) {
-        const nested = findExecutable(candidate, filename, depth - 1);
-        if (nested) return nested;
-      }
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function findSevenZip() {
-  const cacheRoot = process.env.LOCALAPPDATA
-    ? path.join(process.env.LOCALAPPDATA, 'electron-builder', 'Cache')
-    : '';
-  const fromCache = process.platform === 'win32' ? findExecutable(cacheRoot, '7za.exe') : null;
-  if (fromCache) return fromCache;
-  // Entornos no-Windows (Docker): 7za puede estar en el cache de
-  // electron-builder bajo ~/.cache o en el PATH (p7zip-full).
-  const homeCache = process.env.HOME
-    ? path.join(process.env.HOME, '.cache', 'electron-builder', 'Cache')
-    : '';
-  const fromHome = process.platform === 'win32' ? findExecutable(homeCache, '7za.exe') : null;
-  if (fromHome) return fromHome;
-  for (const name of ['7za', '7z']) {
-    const which = childProcess.spawnSync(
-      process.platform === 'win32' ? 'where' : 'which',
-      [name],
-      { encoding: 'utf8' },
-    );
-    if (which.status === 0 && which.stdout.trim()) {
-      const candidate = which.stdout.trim().split(/\r?\n/)[0];
-      if (fs.existsSync(candidate)) return candidate;
-    }
-  }
-  return null;
 }
 
 function verifyInstallerPayload(installer) {
@@ -268,6 +225,42 @@ function verifyOutputLinux() {
   fs.writeFileSync(`${file}.sha256.txt`, `${digest}  ${appImage}\n`, 'utf8');
   process.stdout.write(`[package verify] AppImage verificado: ${appImage}\n`);
   process.stdout.write(`[package verify] SHA-256: ${digest}\n`);
+
+  // El .tar.gz es lo que instala el script de una línea (install.sh): sin
+  // FUSE y sin sudo. Si existe, se verifica y se le publica su checksum.
+  const tarball = fs
+    .readdirSync(releaseDir)
+    .find((f) => f.startsWith(`Singevery-${pkg.version}-`) && f.endsWith('.tar.gz'));
+  if (tarball) {
+    const tarPath = path.join(releaseDir, tarball);
+    const tarDigest = crypto.createHash('sha256').update(fs.readFileSync(tarPath)).digest('hex');
+    fs.writeFileSync(`${tarPath}.sha256.txt`, `${tarDigest}  ${tarball}\n`, 'utf8');
+    process.stdout.write(`[package verify] tar.gz verificado: ${tarball}\n`);
+    process.stdout.write(`[package verify] SHA-256: ${tarDigest}\n`);
+  }
+}
+
+/**
+ * El .deb se empaqueta aparte (npm run package:linux:deb): es el camino
+ * "sudo apt install ./Singevery.deb" para Debian/Ubuntu.
+ */
+function verifyOutputDeb() {
+  const deb = fs
+    .readdirSync(releaseDir)
+    .find((f) => f.startsWith(`Singevery-${pkg.version}-`) && f.endsWith('.deb'));
+  if (!deb) {
+    fail(`falta el .deb de la versión ${pkg.version}`);
+    return;
+  }
+  const file = path.join(releaseDir, deb);
+  if (fs.statSync(file).size < 50_000_000) {
+    fail('el .deb parece incompleto (menos de 50 MB)');
+    return;
+  }
+  const digest = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  fs.writeFileSync(`${file}.sha256.txt`, `${digest}  ${deb}\n`, 'utf8');
+  process.stdout.write(`[package verify] .deb verificado: ${deb}\n`);
+  process.stdout.write(`[package verify] SHA-256: ${digest}\n`);
 }
 
 const mode = process.argv[2];
@@ -275,6 +268,7 @@ if (mode === '--inputs') verifyInputs();
 else if (mode === '--output') verifyOutput();
 else if (mode === '--inputs-linux') verifyInputsLinux();
 else if (mode === '--output-linux') verifyOutputLinux();
+else if (mode === '--output-deb') verifyOutputDeb();
 else {
-  fail('usa --inputs, --output, --inputs-linux o --output-linux');
+  fail('usa --inputs, --output, --inputs-linux, --output-linux o --output-deb');
 }

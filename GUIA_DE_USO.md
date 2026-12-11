@@ -14,13 +14,33 @@ No necesitas saber nada de programación. Esta guía cubre todo, desde instalar 
 
 ## 2. Instalación
 
+### Lo más rápido (un comando)
+
+**Windows:**
+
+```powershell
+irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 | iex
+```
+
+Instala la versión **portable** en `%LOCALAPPDATA%\Singevery` y crea los accesos directos del menú Inicio y del escritorio. No pide permisos de administrador y no dispara el aviso de SmartScreen, porque no hay instalador de por medio.
+
+**Linux:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.sh | bash
+```
+
+Instala en `~/.local/share/singevery`, sin `sudo` y sin FUSE, y deja el comando `singevery` y el lanzador listos.
+
+### Instalador clásico (Windows)
+
 1. Descarga `Singevery-Setup-x.y.z.exe` desde la página de descargas del proyecto (GitHub Releases).
 2. Ábrelo. Si Windows muestra el aviso azul **"Windows protegió tu PC"**, es porque el instalador no está firmado con un certificado comercial (es un proyecto independiente): pulsa **"Más información"** y luego **"Ejecutar de todas formas"**.
 3. Acepta la licencia, elige la carpeta (la propuesta está bien) e instala. Tendrás un acceso directo **Singevery** en el escritorio y el menú Inicio.
 
-Para desinstalar: Configuración de Windows → Aplicaciones → Singevery → Desinstalar.
+Para desinstalar: Configuración de Windows → Aplicaciones → Singevery → Desinstalar. (Si usaste la versión portable: `irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 -OutFile install.ps1; ./install.ps1 -Uninstall`.)
 
-**Linux:** descarga `Singevery-x.y.z-x86_64.AppImage`, dale permiso de ejecución (`chmod +x`) y ábrelo. Detalles, atajos y diferencias con Windows en `apps/desktop/LINUX.md`.
+**Linux:** también puedes instalar el AppImage (`chmod +x` y ábrelo) o el paquete `.deb` de Debian/Ubuntu (`sudo apt install ./Singevery-x.y.z-amd64.deb`). Detalles, atajos y diferencias con Windows en `apps/desktop/LINUX.md`.
 
 ## 3. Primer uso: reconocer una canción
 

@@ -17,11 +17,26 @@ Beta pública. Funciona en **Windows (x64)** y **Linux (x64, Wayland o X11)**; l
 
 ## Cómo correrlo
 
-1. Descarga la última versión desde **[Releases](https://github.com/Grizaceo/Singevery/releases/latest)**:
-   - **Windows:** `Singevery-Setup-x.y.z.exe`. El instalador no está firmado, así que SmartScreen puede mostrar *"Windows protegió tu PC"*: pulsa **Más información → Ejecutar de todas formas**.
-   - **Linux:** `Singevery-x.y.z-x86_64.AppImage` (dale `chmod +x` y ábrelo), o el `.tar.gz`. Detalles en [`apps/desktop/LINUX.md`](apps/desktop/LINUX.md).
-2. Pon música (Spotify, un navegador, un juego…) y pulsa la pastilla **SING**, o **Ctrl+Alt+S**.
-3. En unos segundos reconoce la canción y la letra la sigue. Para cambiar la interfaz a español: **⚙ Settings → Display → Interface language / Idioma de la interfaz**.
+**Windows (10/11)** — un comando, sin permisos de administrador y sin el aviso de SmartScreen:
+
+```powershell
+irm https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.ps1 | iex
+```
+
+Descarga la versión portable, la deja en `%LOCALAPPDATA%\Singevery` y crea los accesos directos en el menú de inicio y el escritorio. ¿Prefieres el instalador clásico? Baja `Singevery-Setup-x.y.z.exe` de **[Releases](https://github.com/Grizaceo/Singevery/releases/latest)**; no está firmado, así que SmartScreen puede mostrar *"Windows protegió tu PC"*: pulsa **Más información → Ejecutar de todas formas**.
+
+**Linux (x64)** — un comando, sin `sudo` y sin FUSE:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Grizaceo/Singevery/main/install.sh | bash
+```
+
+Instala en `~/.local/share/singevery`, crea el comando `singevery` y el lanzador. En Debian/Ubuntu también puedes instalarlo como paquete del sistema: `sudo apt install ./Singevery-x.y.z-amd64.deb`. Detalles en [`apps/desktop/LINUX.md`](apps/desktop/LINUX.md).
+
+Luego:
+
+1. Pon música (Spotify, un navegador, un juego…) y pulsa la pastilla **SING**, o **Ctrl+Alt+S**.
+2. En unos segundos reconoce la canción y la letra la sigue. Para cambiar la interfaz a español: **⚙ Settings → Display → Interface language / Idioma de la interfaz**.
 
 Desde el código (requiere una versión LTS reciente de Node.js):
 

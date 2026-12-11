@@ -118,3 +118,29 @@ linux:
     - target: tar.gz
       arch: [x64]
   artifactName: ${productName}-${version}-${arch}.${ext}
+
+# .deb para Debian/Ubuntu: "sudo apt install ./Singevery-<version>-x64.deb".
+# OJO: 'deb' es una clave de nivel raíz en electron-builder (como 'nsis' o
+# 'win'), NO va dentro de 'linux'. Se empaqueta aparte con
+# npm run package:linux:deb porque este target necesita fpm, que
+# electron-builder descarga por su cuenta: si el build del .deb falla por red,
+# no debe tumbar el AppImage que sí se puede publicar.
+deb:
+  # El paquete Debian exige un maintainer con correo. Se usa la dirección
+  # "noreply" de GitHub: identifica la cuenta sin publicar un correo
+  # personal en un archivo que se reparte.
+  maintainer: Gris <grizaceo@users.noreply.github.com>
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - libx11-xcb1
+    - libdrm2
+    - libgbm1
+    - libasound2
+    - libatspi2.0-0
+    - libsecret-1-0
+    - xdg-utils
+  priority: optional
