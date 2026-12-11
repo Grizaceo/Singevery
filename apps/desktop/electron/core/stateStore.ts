@@ -158,7 +158,13 @@ export class StateStore {
 
   /** Última posición externa ACEPTADA (cruda, con su instante y fuente).
    *  Se reinicia en cada cambio de pista (externo o por identidad). */
-  private lastExternalAccepted: { positionMs: number; at: number; source: string } | null = null;
+  private lastExternalAccepted: {
+    positionMs: number;
+    at: number;
+    source: string;
+    /** Muestra con el reproductor en pausa: su posición no avanza al proyectar. */
+    paused?: boolean;
+  } | null = null;
   /** Posición externa en cuarentena a la espera de confirmación. */
   private pendingExternalPosition: {
     positionMs: number;
@@ -219,7 +225,21 @@ export class StateStore {
   // cambiar de pista/letra). La pausa/reanudación del reloj NO se toca:
   // congelar no cambia de línea y el usuario sigue queriendo que pause/play
   // del SO o del silencio funcionen.
-  private manualHold: { since: number; reason: 'seekLine' | 'nudge' } | null = null;
+  //
+  // Excepción: el hold protege la LETRA que eligió el usuario, no la posición
+  // de la canción. Si lo que salta es la canción (seek/rebobinado en el
+  // reproductor, confirmado como cualquier seek), la selección manual quedó
+  // obsoleta y el hold se libera solo. Sin esto, rebobinar para repetir el
+  // tema tras un ◀/▶ dejaba la letra clavada en el final hasta el cambio de
+  // pista (caso real: error de −169 s ignorado durante 58 s).
+  private manualHold: {
+    since: number;
+    reason: 'seekLine' | 'nudge';
+    /** Error (medido − mostrado) que deben dar las anclas de reconocimiento
+     *  si la canción NO se movió en el reproductor: lo que el usuario corrió
+     *  la letra, con signo opuesto, y luego lo que midan las anclas. */
+    expectedAutoErrorMs: number;
+  } | null = null;
   /** Última posición propuesta por una fuente automática durante el hold, en
    *  espacio "mostrado" (ya incluye el offset crónico). */
   private lastAutoSuggestion: { positionMs: number; at: number; source: string } | null = null;
@@ -622,8 +642,15 @@ export class StateStore {
    * ajustes de offset/calibración NO activan hold porque son correcciones
    * persistentes ("esto pasa siempre"), no una selección de línea puntual.
    */
-  private activateManualHold(reason: 'seekLine' | 'nudge', at: number = Date.now()): void {
-    this.manualHold = { since: at, reason };
+  private activateManualHold(
+    reason: 'seekLine' | 'nudge',
+    movedMs: number,
+    at: number = Date.now(),
+  ): void {
+    // Antes del primer ajuste la letra seguía a las fuentes automáticas (error
+    // ≈ 0); cada ajuste manual corre lo esperado en sentido contrario.
+    const expectedBefore = this.manualHold?.expectedAutoErrorMs ?? 0;
+    this.manualHold = { since: at, reason, expectedAutoErrorMs: expectedBefore - movedMs };
     // Las corroboraciones pendientes quedaron de la posición anterior: el
     // usuario ya movió la letra a mano, ya no aplican.
     this.pendingAnchor = null;
@@ -1136,75 +1163,97 @@ export class StateStore {
         `(mostrado=${Math.round(this.clock.getDisplayedPosition(now))}ms, medido=${Math.round(estimatedNow)}ms)`,
     );
 
+    // Salto a verificar (seek): contra la letra mostrada, o en hold contra lo
+    // que dejó elegido el usuario. null = no hay salto.
+    let jumpErrorMs: number | null = decision.action === 'snap' ? decision.errorMs : null;
+
     // Hold manual: el usuario fijó la posición; el ancla de reconocimiento
     // solo queda como sugerencia (la aplicará "Sincronizar" si sigue fresca).
-    // Sin reanchor, sin rampa y sin requestResync por snap.
+    // Sin reanchor y sin rampa... salvo que la que saltó sea la CANCIÓN: un
+    // error que se aparta del esperado más que un snap no lo explica el ajuste
+    // manual, es un seek en el reproductor. Ese salto pasa por la misma
+    // cuarentena que cualquier seek y, confirmado, libera el hold.
     if (this.manualHold) {
       this.lastAutoSuggestion = {
         positionMs: estimatedNow,
         at: now,
         source: match.track.provider,
       };
-      console.log(`[sync] hold: error=${Math.round(decision.errorMs)}ms (no se aplica)`);
+      const songJumpMs = decision.errorMs - this.manualHold.expectedAutoErrorMs;
+      if (Math.abs(songJumpMs) <= DRIFT_SNAP_MS) {
+        // La canción sigue donde estaba: la selección manual manda. El
+        // esperado sigue al medido para absorber la deriva lenta.
+        this.manualHold.expectedAutoErrorMs = decision.errorMs;
+        this.pendingAnchor = null;
+        console.log(`[sync] hold: error=${Math.round(decision.errorMs)}ms (no se aplica)`);
+        return;
+      }
+      jumpErrorMs = songJumpMs;
+      console.log(
+        `[sync] hold: posible seek en el reproductor salto=${Math.round(songJumpMs)}ms ` +
+          `(error=${Math.round(decision.errorMs)}ms, esperado=${Math.round(this.manualHold.expectedAutoErrorMs)}ms)`,
+      );
+    }
+
+    if (jumpErrorMs == null) {
+      this.pendingAnchor = null;
+      // 'correct': consolidar lo absorbido hasta ahora y rampear el resto.
+      if (decision.action === 'correct') this.clock.startCorrection(decision.correctionMs, now);
       return;
     }
 
-    if (decision.action !== 'snap') this.pendingAnchor = null;
-    if (decision.action === 'ignore') return;
-    if (decision.action === 'snap') {
-      const sampleAt = recordStartedAt ?? match.matched_at;
-      const pending = this.pendingAnchor;
-      if (pending && sampleAt <= pending.sampleAt) return;
-      const pendingValid =
-        pending != null &&
-        pending.key === this.currentTrackKey &&
-        now - pending.at <= this.identity.externalCorroborationTtlMs;
-      if (pendingValid) {
-        const coherent =
-          computeDrift(estimatedNow, pending.position + Math.max(0, now - pending.at)).action !==
-          'snap';
-        if (coherent) {
-          pending.seen += 1;
-          if (pending.seen >= pending.needed) {
-            // Confirmada por anclas coherentes suficientes: era un seek real.
-            this.pendingAnchor = null;
-            console.log(`[sync] corroborated seek position_ms=${estimatedNow}`);
-            this.clock.reanchor(estimatedNow, now);
-          } else {
-            console.log(
-              `[sync] quarantined position_ms=${estimatedNow} ` +
-                `(${pending.seen + 1}/${pending.needed + 1} anclas)`,
-            );
-          }
-          return;
+    const sampleAt = recordStartedAt ?? match.matched_at;
+    const pending = this.pendingAnchor;
+    if (pending && sampleAt <= pending.sampleAt) return;
+    const pendingValid =
+      pending != null &&
+      pending.key === this.currentTrackKey &&
+      now - pending.at <= this.identity.externalCorroborationTtlMs;
+    if (pendingValid) {
+      const coherent =
+        computeDrift(estimatedNow, pending.position + Math.max(0, now - pending.at)).action !==
+        'snap';
+      if (coherent) {
+        pending.seen += 1;
+        if (pending.seen >= pending.needed) {
+          // Confirmada por anclas coherentes suficientes: era un seek real.
+          this.pendingAnchor = null;
+          console.log(`[sync] corroborated seek position_ms=${estimatedNow}`);
+          // En hold, la canción se movió en el reproductor: la selección
+          // manual era de la posición anterior.
+          this.releaseManualHold('seek en el reproductor', now);
+          this.clock.reanchor(estimatedNow, now);
+        } else {
+          console.log(
+            `[sync] quarantined position_ms=${estimatedNow} ` +
+              `(${pending.seen + 1}/${pending.needed + 1} anclas)`,
+          );
         }
-        // Ancla incoherente con la pendiente: la descarta y esta abre una
-        // cuarentena nueva (cae al bloque de abajo).
+        return;
       }
-      // Snap sospechoso: error gigante o que cae en un período de repetición
-      // de la letra (secciones que vuelven cada N segundos — caso real:
-      // "Crack a Bottle" con estribillo cada 72,8 s). Exige 3 anclas
-      // coherentes en total en vez de 2.
-      const absError = Math.abs(decision.errorMs);
-      const repeatPeriod = this.matchRepeatPeriod(absError);
-      const suspicious = absError > StateStore.SUSPICIOUS_SNAP_ERROR_MS || repeatPeriod != null;
-      this.pendingAnchor = {
-        key: this.currentTrackKey,
-        position: estimatedNow,
-        at: now,
-        sampleAt,
-        needed: suspicious ? 2 : 1,
-        seen: 0,
-      };
-      console.log(
-        `[sync] quarantined position_ms=${estimatedNow} sample_at=${sampleAt}` +
-          (suspicious ? ' (sospechoso: requiere 3 anclas)' : ''),
-      );
-      this.requestResync(now);
-      return;
+      // Ancla incoherente con la pendiente: la descarta y esta abre una
+      // cuarentena nueva (cae al bloque de abajo).
     }
-    // 'correct': consolidar lo absorbido hasta ahora y rampear el resto.
-    this.clock.startCorrection(decision.correctionMs, now);
+    // Snap sospechoso: error gigante o que cae en un período de repetición
+    // de la letra (secciones que vuelven cada N segundos — caso real:
+    // "Crack a Bottle" con estribillo cada 72,8 s). Exige 3 anclas
+    // coherentes en total en vez de 2.
+    const absError = Math.abs(jumpErrorMs);
+    const repeatPeriod = this.matchRepeatPeriod(absError);
+    const suspicious = absError > StateStore.SUSPICIOUS_SNAP_ERROR_MS || repeatPeriod != null;
+    this.pendingAnchor = {
+      key: this.currentTrackKey,
+      position: estimatedNow,
+      at: now,
+      sampleAt,
+      needed: suspicious ? 2 : 1,
+      seen: 0,
+    };
+    console.log(
+      `[sync] quarantined position_ms=${estimatedNow} sample_at=${sampleAt}` +
+        (suspicious ? ' (sospechoso: requiere 3 anclas)' : ''),
+    );
+    this.requestResync(now);
   }
 
   /** Períodos de repetición de la letra en pantalla (solo si es sincronizada).
@@ -1268,10 +1317,11 @@ export class StateStore {
     const before = this.clock.getDisplayedPosition();
     this.pendingAnchor = null;
     this.clock.nudgePosition(deltaMs);
-    this.activateManualHold('nudge');
+    const after = this.clock.getDisplayedPosition();
+    this.activateManualHold('nudge', after - before);
     console.log(
       `[manual] nudge delta=${deltaMs}ms antes=${Math.round(before)} ` +
-        `después=${Math.round(this.clock.getDisplayedPosition())}`,
+        `después=${Math.round(after)}`,
     );
   }
 
@@ -1285,10 +1335,11 @@ export class StateStore {
     const before = this.clock.getDisplayedPosition();
     const moved = this.clock.seekToLine(direction, lyrics.lines.map((l) => l.start_ms));
     if (moved) {
-      this.activateManualHold('seekLine');
+      const after = this.clock.getDisplayedPosition();
+      this.activateManualHold('seekLine', after - before);
       console.log(
         `[manual] seek-line direction=${direction} antes=${Math.round(before)} ` +
-          `después=${Math.round(this.clock.getDisplayedPosition())}`,
+          `después=${Math.round(after)}`,
       );
     }
     return moved;
@@ -1432,6 +1483,7 @@ export class StateStore {
     if (!this.identity.externalTrusted) return;
     if (!playing) {
       this.clock.pauseClock(at);
+      this.notePausedExternalPosition(positionMs, at, source);
       return;
     }
     // Defensa en profundidad contra la proyección del sidecar. La Position de
@@ -1453,22 +1505,10 @@ export class StateStore {
     }
     if (this.clock.isClockPaused()) this.clock.resumeClock(at);
 
-    // Hold manual: la posición externa NO re-ancla ni corrige; queda como
-    // sugerencia (la aplicará "Sincronizar" si sigue fresca). Sí se registra
-    // como última aceptada: es la línea base más reciente de la fuente, así
-    // la cuarentena retoma la comparación correcta al liberar el hold.
-    if (this.manualHold) {
-      const target = Math.max(0, positionMs) + this.clock.getSyncOffsetMs();
-      this.lastAutoSuggestion = { positionMs: target, at, source };
-      this.lastExternalAccepted = { positionMs, at, source };
-      console.log(
-        `[sync] hold: error=${Math.round(target - this.clock.getDisplayedPosition(at))}ms ` +
-          `(no se aplica) fuente=${source}`,
-      );
-      return;
-    }
-
     // ---- Cuarentena de saltos externos ------------------------------------
+    // Corre también durante el hold manual: un salto confirmado de la línea de
+    // tiempo del reproductor es un seek de la canción (no de la letra) y
+    // libera el hold.
     // La comparación NO es contra la letra mostrada sino contra la última
     // posición externa aceptada proyectada a `at`: es la única línea de tiempo
     // que la fuente externa afirma, y detecta la oscilación 0/1000 aunque la
@@ -1480,7 +1520,7 @@ export class StateStore {
       at - this.lastExternalTrackEventAt <= StateStore.EXTERNAL_TRACK_START_GRACE_MS;
     const accepted = this.lastExternalAccepted;
     if (!inTrackStartGrace && accepted != null) {
-      const projected = accepted.positionMs + Math.max(0, at - accepted.at);
+      const projected = StateStore.projectExternal(accepted, at);
       const pending = this.pendingExternalPosition;
       if (pending != null) {
         // ¿La muestra nueva es coherente con la posición en cuarentena?
@@ -1505,6 +1545,7 @@ export class StateStore {
             // Confirmada por muestras consecutivas coherentes: era un seek real.
             this.pendingExternalPosition = null;
             this.lastExternalAccepted = { positionMs, at, source };
+            this.releaseManualHold('seek en el reproductor', at);
             this.clock.reanchor(Math.max(0, positionMs) + this.clock.getSyncOffsetMs(), at);
             console.log(
               `[smtc] accepted position_ms=${positionMs} at=${at} action=snap ` +
@@ -1554,6 +1595,19 @@ export class StateStore {
     }
 
     const target = Math.max(0, positionMs) + this.clock.getSyncOffsetMs();
+    // Hold manual: la posición externa NO re-ancla ni corrige; queda como
+    // sugerencia (la aplicará "Sincronizar" si sigue fresca). Sí se registra
+    // como última aceptada: es la línea base más reciente de la fuente, así
+    // la cuarentena de arriba detecta un seek del reproductor durante el hold.
+    if (this.manualHold) {
+      this.lastAutoSuggestion = { positionMs: target, at, source };
+      this.lastExternalAccepted = { positionMs, at, source };
+      console.log(
+        `[sync] hold: error=${Math.round(target - this.clock.getDisplayedPosition(at))}ms ` +
+          `(no se aplica) fuente=${source}`,
+      );
+      return;
+    }
     const decision = computeDrift(target, this.clock.getDisplayedPosition(at));
     if (decision.action === 'ignore') {
       this.lastExternalAccepted = { positionMs, at, source };
@@ -1569,6 +1623,37 @@ export class StateStore {
     }
     // 'correct': suaviza el microsalto con la misma rampa que la deriva de AudD.
     this.clock.startCorrection(decision.correctionMs, at);
+  }
+
+  /** Posición externa aceptada proyectada a `at` (en pausa no avanza). */
+  private static projectExternal(
+    accepted: { positionMs: number; at: number; paused?: boolean },
+    at: number,
+  ): number {
+    return accepted.paused ? accepted.positionMs : accepted.positionMs + Math.max(0, at - accepted.at);
+  }
+
+  /**
+   * Muestra externa con el reproductor en pausa (MPRIS la manda cada ~1 s).
+   * Pasa a ser la línea base de la cuarentena, marcada como pausada: sin esto,
+   * al reanudar la base se proyectaba con el reloj de pared, llevaba de más el
+   * tiempo de la pausa y la primera muestra parecía un retroceso (en hold, un
+   * "seek" que lo liberaba). Una muestra que se aparta de la base es un seek
+   * EN PAUSA: no la pisa, y al reanudar se detecta y confirma como cualquier
+   * seek.
+   */
+  private notePausedExternalPosition(positionMs: number, at: number, source: string): void {
+    const accepted = this.lastExternalAccepted;
+    const inTrackStartGrace =
+      at - this.lastExternalTrackEventAt <= StateStore.EXTERNAL_TRACK_START_GRACE_MS;
+    if (accepted != null && !inTrackStartGrace) {
+      // El reproductor se detuvo en algún punto entre la última aceptada y su
+      // proyección (que en pausa no avanza). Fuera de ese tramo: seek en pausa.
+      const lowest = accepted.positionMs - StateStore.EXTERNAL_BACKWARD_QUARANTINE_MS;
+      const highest = StateStore.projectExternal(accepted, at) + DRIFT_SNAP_MS;
+      if (positionMs < lowest || positionMs > highest) return;
+    }
+    this.lastExternalAccepted = { positionMs, at, source, paused: true };
   }
 
   /**
