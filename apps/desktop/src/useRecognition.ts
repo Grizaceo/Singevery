@@ -12,7 +12,7 @@ import {
   SILENCE_PEAK,
 } from './audio/capture';
 import { AudioMonitor } from './audio/monitor';
-import type { BoundaryKind } from './audio/trackChange';
+import { trackChangeConfigFor, type BoundaryKind } from './audio/trackChange';
 import { blobToWav16kMono } from './audio/wav';
 import { t } from './i18n';
 
@@ -126,7 +126,7 @@ export function useRecognition(): RecognitionState {
    * eso significa que el permiso de captura ya se concedió), así que montar el
    * tap no dispara ningún diálogo extra.
    */
-  const attachMonitor = useCallback(() => {
+  const attachMonitor = useCallback((source: AudioSource) => {
     const stream = sessionRef.current?.current();
     const trackId = stream?.getAudioTracks()[0]?.id ?? null;
     // El stream murió (el usuario cortó la captura, se desenchufó el micro): el
@@ -143,6 +143,8 @@ export function useRecognition(): RecognitionState {
     monitorRef.current?.close();
     monitorRef.current = null;
     const monitor = new AudioMonitor(stream, {
+      // El loopback mide los huecos contra silencio digital (trackChange.ts).
+      config: trackChangeConfigFor(source),
       onLevel: (lv) => {
         setLevel(lv);
         void window.api?.reportLevel(lv);
@@ -229,7 +231,7 @@ export function useRecognition(): RecognitionState {
             session,
             onLevel,
           );
-          attachMonitor();
+          attachMonitor(source);
           setLevel(level);
           void window.api?.reportLevel(level);
 

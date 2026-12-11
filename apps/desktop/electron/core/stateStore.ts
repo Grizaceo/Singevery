@@ -1388,6 +1388,8 @@ export class StateStore {
     // A mode change is not evidence that the OS session belongs to the audio.
     this.identity.setRecognitionSource(source, this.trackTitle, this.trackArtist);
     this.pendingAnchor = null;
+    // El silencio del loopback es digital; el del micrófono, ruido de sala.
+    this.clock.setSilenceLevel(source);
   }
 
   /** Pausa/reanuda el reloj según el estado de reproducción del SO. */

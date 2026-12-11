@@ -9,9 +9,20 @@
 import type { OffsetStore, CalibrationStore } from '../services/settings';
 import { rampedCorrection } from './syncTiming';
 
-/** Nivel de audio (0..1) por debajo del cual consideramos silencio.
- *  Alineado con SILENCE_PEAK de capture.ts. */
-const SILENCE_LEVEL = 0.012;
+/** Nivel de audio (0..1) por debajo del cual consideramos silencio con el
+ *  MICRÓFONO (el ruido de la sala nunca es cero). Alineado con SILENCE_PEAK de
+ *  capture.ts. */
+export const SILENCE_LEVEL = 0.012;
+/**
+ * Umbral de silencio con el AUDIO DEL SISTEMA (loopback). Un reproductor en
+ * pausa entrega silencio digital (0 exacto), así que basta un umbral muy bajo
+ * (−60 dBFS). Con el umbral del micrófono, la música escuchada bajita (volumen
+ * del navegador bajo, o de fondo mientras se juega) tiene pasajes de 0.003–0.02
+ * de pico: medido en este equipo, una canción con pico mediano 0.011 congelaba
+ * el reloj cada 1–3 s en plena canción, y la letra se atrasaba 5–8 s entre
+ * reconocimientos (2026-11-24).
+ */
+export const LOOPBACK_SILENCE_LEVEL = 0.001;
 /** Silencio sostenido (ms) antes de congelar el reloj (evita pausar por un
  *  bache puntual de nivel). */
 const SILENCE_HOLD_MS = 400;
@@ -56,6 +67,8 @@ export class SyncClock {
   private silentSince: number | null = null;
   /** Quién congeló el reloj. Decide quién puede reanudarlo (ver resumeClock). */
   private pauseSource: PauseSource | null = null;
+  /** Umbral de silencio vigente: depende de la fuente (ver setSilenceLevel). */
+  private silenceLevel = SILENCE_LEVEL;
 
   /** Pistas distintas con corrección coherente antes de aprender la latencia. */
   private static readonly LATENCY_LEARN_MIN_TRACKS = 3;
@@ -238,7 +251,7 @@ export class SyncClock {
    * instantánea vía setPlaybackState/setExternalPosition.
    */
   reportAudioLevel(level: number, at: number = Date.now()): void {
-    if (level < SILENCE_LEVEL) {
+    if (level < this.silenceLevel) {
       if (this.silentSince == null) {
         this.silentSince = at;
       } else if (!this.clockPaused && at - this.silentSince >= SILENCE_HOLD_MS) {
@@ -250,6 +263,18 @@ export class SyncClock {
       this.silentSince = null;
       if (this.clockPaused) this.resumeClock(at, 'silence');
     }
+  }
+
+  /**
+   * Umbral de silencio según la fuente de captura: el micrófono conserva el de
+   * siempre; el audio del sistema solo cuenta el silencio digital. Un silencio
+   * a medio contar se descarta para que no se evalúe con el umbral anterior.
+   */
+  setSilenceLevel(source: 'microphone' | 'system' | null): void {
+    const next = source === 'system' ? LOOPBACK_SILENCE_LEVEL : SILENCE_LEVEL;
+    if (next === this.silenceLevel) return;
+    this.silenceLevel = next;
+    this.silentSince = null;
   }
 
   /** Reinicia pausa/silencio (carga de pista nueva: hay audio sonando). */

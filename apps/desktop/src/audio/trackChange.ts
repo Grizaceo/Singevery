@@ -115,6 +115,26 @@ export const DEFAULT_TRACK_CHANGE_CONFIG: TrackChangeConfig = {
   slowTauMs: SLOW_TAU_MS,
 };
 
+/**
+ * Umbrales de hueco para el AUDIO DEL SISTEMA (loopback). Entre pistas el
+ * reproductor entrega silencio digital, así que el hueco se mide contra ~0
+ * (alineado con LOOPBACK_SILENCE_LEVEL de syncClock). Con los umbrales del
+ * micrófono, la música escuchada bajita (pico mediano ~0.011, medido) cruzaba
+ * 0.012 a cada rato y cada repunte a 0.03 emitía un "corte" falso: re-
+ * identificación inmediata y, peor, un cambio de canción aceptado sin
+ * histéresis (motivo=corte-de-audio) ante cualquier match espurio.
+ */
+export const LOOPBACK_TRACK_CHANGE_CONFIG: TrackChangeConfig = {
+  ...DEFAULT_TRACK_CHANGE_CONFIG,
+  silenceLevel: 0.001,
+  resumeLevel: 0.004,
+};
+
+/** Configuración del detector según la fuente de captura. */
+export function trackChangeConfigFor(source: 'microphone' | 'system'): TrackChangeConfig {
+  return source === 'system' ? LOOPBACK_TRACK_CHANGE_CONFIG : DEFAULT_TRACK_CHANGE_CONFIG;
+}
+
 export function createTrackChangeState(): TrackChangeState {
   return {
     silentSince: null,
