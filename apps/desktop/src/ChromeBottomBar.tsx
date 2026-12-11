@@ -1,7 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { RecognitionControls } from './RecognitionControls';
 import { SyncControls } from './SyncControls';
-import { ResizeGrip } from './ResizeGrip';
 import { PitchMonitorBadge } from './PitchMonitor';
 import { PracticeControls } from './PracticeControls';
 import type { RecognitionState } from './useRecognition';
@@ -69,7 +68,6 @@ export function ChromeBottomBar({
           onRecallHiddenChange={onRecallHiddenChange}
         />
         <SyncControls />
-        <ResizeGrip api={api} />
       </div>
     </div>
   );

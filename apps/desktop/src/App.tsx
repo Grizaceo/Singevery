@@ -6,6 +6,8 @@ import { SettingsPanel } from './SettingsPanel';
 import { BetaWelcome } from './BetaWelcome';
 import { Pill } from './Pill';
 import { WidgetHandle } from './WidgetHandle';
+import { ResizeGrip } from './ResizeGrip';
+import { RESIZE_CORNERS } from './cornerResize';
 import { useReadingMode } from './useReadingMode';
 import { useTranslationView } from './useTranslationToggle';
 import { useAutoStart } from './useAutoStart';
@@ -529,6 +531,7 @@ function AppContent() {
       />
       <SyncHoldBadge />
       <div className={`app-chrome${chromeHidden ? ' chrome-hidden' : ''}`}>
+        {RESIZE_CORNERS.map((corner) => <ResizeGrip key={corner} api={window.api} corner={corner} />)}
         <ChromeTopBar
           api={window.api}
           model={model}

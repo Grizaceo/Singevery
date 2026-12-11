@@ -713,6 +713,21 @@ function registerIpcHandlers(): void {
     },
   );
 
+  // Read after pending moves/resizes, so the next drag starts from committed bounds.
+  ipcMain.handle('window:getBounds', (event) => serializeWindowOp(async () => {
+    if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed()) return { ok: false, x: 0, y: 0, width: 0, height: 0 };
+    return { ok: true, ...await currentBounds() };
+  }));
+
+  ipcMain.handle('window:setBounds', (event, rect: Rect) => serializeWindowOp(async () => {
+    if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed()) return { ok: false };
+    if (!rect || ![rect.x, rect.y, rect.width, rect.height].every((n) => typeof n === 'number' && Number.isFinite(n))) return { ok: false };
+    mainWindow.setMinimumSize(320, 200);
+    await applyBounds({ x: Math.round(rect.x), y: Math.round(rect.y), width: Math.max(320, Math.round(rect.width)), height: Math.max(200, Math.round(rect.height)) });
+    scheduleHandleCheckAfterResize();
+    return { ok: true };
+  }));
+
   ipcMain.handle('window:getSize', (): { ok: boolean; width: number; height: number } => {
     if (mainWindow) {
       const [width, height] = mainWindow.getSize();

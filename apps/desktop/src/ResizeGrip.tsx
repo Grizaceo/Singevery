@@ -1,36 +1,39 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { DesktopApi } from './types';
+import { cornerResizeBounds, type ResizeCorner, type WindowRect } from './cornerResize';
 import './ResizeGrip.css';
 import { useT } from './i18n/useT';
 
 interface Props {
   api: DesktopApi | undefined;
+  corner: ResizeCorner;
 }
 
 /**
- * Grip discreto en la esquina inferior derecha. Arrastrarlo redimensiona la
- * ventana del overlay vía IPC (api.setSize). Usa coordenadas de pantalla para
+ * Grip discreto en cada esquina (la opuesta queda anclada). Arrastrarlo redimensiona la
+ * ventana del overlay vía IPC (api.setWindowBounds). Usa coordenadas de pantalla para
  * que el delta sea estable aunque la ventana se mueva, y rAF para no saturar
  * el canal IPC. El mínimo de tamaño lo aplica el proceso principal.
  */
-export function ResizeGrip({ api }: Props) {
+export function ResizeGrip({ api, corner }: Props) {
   const t = useT();
   const cleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanupRef.current?.(), []);
   const frameRef = useRef<number | null>(null);
-  const pendingRef = useRef<{ w: number; h: number } | null>(null);
+  const pendingRef = useRef<WindowRect | null>(null);
 
   const flush = useCallback(() => {
     frameRef.current = null;
     const next = pendingRef.current;
-    if (next && api?.setSize) {
-      void api.setSize(next.w, next.h);
+    if (next && api?.setWindowBounds) {
+      pendingRef.current = null;
+      void api.setWindowBounds(next);
     }
   }, [api]);
 
   const onPointerDown = useCallback(
     async (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || !api?.getSize || !api?.setSize) return;
+      if (e.button !== 0 || !api?.getWindowBounds || !api?.setWindowBounds) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -41,7 +44,7 @@ export function ResizeGrip({ api }: Props) {
       const startY = e.screenY;
       let lastX = startX;
       let lastY = startY;
-      let start: { width: number; height: number } | null = null;
+      let start: WindowRect | null = null;
       let ended = false;
       target.setPointerCapture(pointerId);
 
@@ -50,10 +53,7 @@ export function ResizeGrip({ api }: Props) {
         lastX = ev.screenX;
         lastY = ev.screenY;
         if (!start) return;
-        pendingRef.current = {
-          w: Math.round(start.width + (lastX - startX)),
-          h: Math.round(start.height + (lastY - startY)),
-        };
+        pendingRef.current = cornerResizeBounds(start, corner, lastX - startX, lastY - startY);
         if (frameRef.current == null) {
           frameRef.current = window.requestAnimationFrame(flush);
         }
@@ -77,8 +77,8 @@ export function ResizeGrip({ api }: Props) {
         if (ev.pointerId !== pointerId) return;
         onMove(ev);
         cleanup();
-        if (pendingRef.current && api.setSize) {
-          void api.setSize(pendingRef.current.w, pendingRef.current.h);
+        if (pendingRef.current && api.setWindowBounds) {
+          void api.setWindowBounds(pendingRef.current);
           pendingRef.current = null;
         }
       };
@@ -94,26 +94,27 @@ export function ResizeGrip({ api }: Props) {
       window.addEventListener('blur', onCancel);
       target.addEventListener('lostpointercapture', onCancel);
       try {
-        const result = await api.getSize();
+        const result = await api.getWindowBounds();
         if (ended) return;
         if (!result.ok) { onCancel(); return; }
         start = result;
         if (lastX !== startX || lastY !== startY) {
-          pendingRef.current = { w: result.width + lastX - startX, h: result.height + lastY - startY };
+          pendingRef.current = cornerResizeBounds(result, corner, lastX - startX, lastY - startY);
           frameRef.current = window.requestAnimationFrame(flush);
         }
       } catch {
         if (!ended) onCancel();
       }
     },
-    [api, flush],
+    [api, flush, corner],
   );
 
   if (!api) return null;
 
   return (
     <div
-      className="resize-grip"
+      className={`resize-grip resize-grip-${corner}`}
+      data-corner={corner}
       onPointerDown={onPointerDown}
       title={t('chrome.resizeGrip.title')}
       aria-label={t('chrome.resizeGrip.aria')}

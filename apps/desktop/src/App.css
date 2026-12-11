@@ -98,13 +98,14 @@
   height: 20px;
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--handle-fg, #ffffff) 22%, transparent);
-  background: color-mix(in srgb, var(--handle-bg, #000000) 42%, transparent);
-  color: color-mix(in srgb, var(--handle-fg, #ffffff) 60%, transparent);
+  background: color-mix(in srgb, var(--handle-bg, #000000) 85%, transparent);
+  color: color-mix(in srgb, var(--handle-fg, #ffffff) 90%, transparent);
   font-size: 0.85rem;
   letter-spacing: 3px;
   line-height: 1;
   cursor: grab;
-  opacity: 0.45;
+  opacity: 0.85;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45), 0 1px 4px rgba(0, 0, 0, 0.8);
   pointer-events: auto;
   -webkit-app-region: no-drag;
   user-select: none;
@@ -124,7 +125,8 @@
 }
 
 .widget-handle.ghost {
-  opacity: 0.25;
+  /* Keep the recovery control readable even when the desktop below changes. */
+  opacity: 0.8;
 }
 
 .widget-handle.ghost:hover {

@@ -566,6 +566,8 @@ export interface DesktopApi {
   close: () => Promise<{ ok: boolean }>;
   setSize: (width: number, height: number) => Promise<{ ok: boolean }>;
   getSize: () => Promise<{ ok: boolean; width: number; height: number }>;
+  getWindowBounds: () => Promise<{ ok: boolean; x: number; y: number; width: number; height: number }>;
+  setWindowBounds: (bounds: { x: number; y: number; width: number; height: number }) => Promise<{ ok: boolean }>;
   getPosition: () => Promise<{ ok: boolean; x: number; y: number }>;
   setPosition: (x: number, y: number) => Promise<{ ok: boolean }>;
   /**

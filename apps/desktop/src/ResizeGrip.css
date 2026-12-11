@@ -1,20 +1,28 @@
 .resize-grip {
-  position: relative;
-  width: 18px;
-  height: 18px;
+  position: fixed;
+  z-index: 1250;
+  width: 22px;
+  height: 22px;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
   padding: 2px;
   box-sizing: border-box;
   color: var(--chrome-text-muted);
-  cursor: nwse-resize;
   touch-action: none;
   pointer-events: auto;
   -webkit-app-region: no-drag !important;
   transition: color 0.15s;
 }
 
-.resize-grip:hover {
-  color: #fff;
-}
+.resize-grip-nw { top: 0; left: 0; cursor: nwse-resize; }
+.resize-grip-ne { top: 0; right: 0; cursor: nesw-resize; }
+.resize-grip-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.resize-grip-se { bottom: 0; right: 0; cursor: nwse-resize; }
+.resize-grip-nw svg { transform: rotate(180deg); }
+.resize-grip-ne svg { transform: rotate(270deg); }
+.resize-grip-sw svg { transform: rotate(90deg); }
+
+/* Children explicitly accept input; override them while chrome is hidden. */
+.chrome-hidden .resize-grip { pointer-events: none; }
+.resize-grip:hover { color: #fff; }

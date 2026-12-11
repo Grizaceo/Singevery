@@ -48,6 +48,9 @@ const api = {
   },
 
   // Window controls
+  getWindowBounds: () => ipcRenderer.invoke('window:getBounds'),
+  setWindowBounds: (bounds: { x: number; y: number; width: number; height: number }): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('window:setBounds', bounds),
   close: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:close'),
   setSize: (width: number, height: number): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:setSize', width, height),
   getSize: (): Promise<{ ok: boolean; width: number; height: number }> => ipcRenderer.invoke('window:getSize'),
