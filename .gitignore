@@ -36,6 +36,10 @@ npm-debug.log
 yarn-error.log
 dist/
 .env
+# Copias de respaldo del .env: ".env" no las cubre (el patrón es literal) y
+# un `git add -A` dejaría el AUDD_API_TOKEN en el repo.
+.env.bak*
+.env.*.bak*
 
 # Editor
 .vscode/
