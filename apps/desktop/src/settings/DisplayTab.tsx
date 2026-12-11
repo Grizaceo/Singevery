@@ -5,6 +5,7 @@
 import type { DisplaySettings, ReadingSettings } from '../types';
 import type { WidgetControls } from '../widgetPrefs';
 import { AUTO_GHOST_OPTIONS_S, type AutoGhostPrefs } from '../autoGhost';
+import { IDLE_COLLAPSE_OPTIONS_MIN } from '../idleCollapse';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n';
 
@@ -301,6 +302,33 @@ export function DisplayTab({
         </label>
         <p className="settings-hint">
           {t('settingsDisplay.hint.openOnRecognize')}
+        </p>
+
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={autoGhost.collapseWhenIdle}
+            onChange={(e) => patchAutoGhost({ collapseWhenIdle: e.target.checked })}
+          />
+          {t('settingsDisplay.collapseWhenIdle')}
+        </label>
+        <label className="settings-label" htmlFor="idle-collapse-delay">
+          {t('settingsDisplay.after')}
+        </label>
+        <select
+          id="idle-collapse-delay"
+          disabled={!autoGhost.collapseWhenIdle}
+          value={autoGhost.collapseIdleMinutes}
+          onChange={(e) => patchAutoGhost({ collapseIdleMinutes: Number(e.target.value) })}
+        >
+          {IDLE_COLLAPSE_OPTIONS_MIN.map((minutes) => (
+            <option key={minutes} value={minutes}>
+              {`${minutes} min`}
+            </option>
+          ))}
+        </select>
+        <p className="settings-hint">
+          {t('settingsDisplay.hint.collapseWhenIdle')}
         </p>
       </section>
 

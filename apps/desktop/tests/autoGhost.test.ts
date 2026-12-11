@@ -34,14 +34,21 @@ afterEach(() => {
 
 describe('preferencias de intangible automático', () => {
   it('devuelve los defaults sin nada guardado', () => {
-    expect(readAutoGhostPrefs()).toEqual({ enabled: true, idleSeconds: 60, openOnRecognize: true });
+    expect(readAutoGhostPrefs()).toEqual({ enabled: true, idleSeconds: 60, openOnRecognize: true, collapseWhenIdle: true, collapseIdleMinutes: 5 });
   });
 
   it('hace roundtrip write/read', () => {
-    writeAutoGhostPrefs({ enabled: false, idleSeconds: 120, openOnRecognize: false });
-    expect(readAutoGhostPrefs()).toEqual({ enabled: false, idleSeconds: 120, openOnRecognize: false });
+    const prefs = {
+      enabled: false,
+      idleSeconds: 120,
+      openOnRecognize: false,
+      collapseWhenIdle: false,
+      collapseIdleMinutes: 10,
+    };
+    writeAutoGhostPrefs(prefs);
+    expect(readAutoGhostPrefs()).toEqual(prefs);
     expect(store.get(AUTO_GHOST_KEY)).toBe(
-      '{"enabled":false,"idleSeconds":120,"openOnRecognize":false}',
+      '{"enabled":false,"idleSeconds":120,"openOnRecognize":false,"collapseWhenIdle":false,"collapseIdleMinutes":10}',
     );
   });
 
@@ -54,16 +61,16 @@ describe('preferencias de intangible automático', () => {
 
   it('cae a defaults con valores no válidos', () => {
     store.set(AUTO_GHOST_KEY, JSON.stringify({ enabled: 'sí', idleSeconds: 'mucho' }));
-    expect(readAutoGhostPrefs()).toEqual({ enabled: true, idleSeconds: 60, openOnRecognize: true });
+    expect(readAutoGhostPrefs()).toEqual({ enabled: true, idleSeconds: 60, openOnRecognize: true, collapseWhenIdle: true, collapseIdleMinutes: 5 });
     store.set(AUTO_GHOST_KEY, '{no es json');
-    expect(readAutoGhostPrefs()).toEqual({ enabled: true, idleSeconds: 60, openOnRecognize: true });
+    expect(readAutoGhostPrefs()).toEqual({ enabled: true, idleSeconds: 60, openOnRecognize: true, collapseWhenIdle: true, collapseIdleMinutes: 5 });
   });
 });
 
 describe('apertura automática desde la pastilla', () => {
   it('las prefs guardadas antes de existir la opción la dejan activada', () => {
     store.set(AUTO_GHOST_KEY, JSON.stringify({ enabled: false, idleSeconds: 30 }));
-    expect(readAutoGhostPrefs()).toEqual({ enabled: false, idleSeconds: 30, openOnRecognize: true });
+    expect(readAutoGhostPrefs()).toEqual({ enabled: false, idleSeconds: 30, openOnRecognize: true, collapseWhenIdle: true, collapseIdleMinutes: 5 });
   });
 
   it('con la pastilla y una canción nueva, abre en fantasma', () => {

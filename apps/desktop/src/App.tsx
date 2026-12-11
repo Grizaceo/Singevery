@@ -27,6 +27,7 @@ import {
   type AutoGhostPrefs,
   type GhostNoticeReason,
 } from './autoGhost';
+import { idleCollapseEligible, idleReopenStep, type IdleReopenState } from './idleCollapse';
 import { GUARDED_POINTER_EVENTS, withinExpandGuard } from './expandGuard';
 import { detectScriptFromLines } from './scriptDetect';
 import { useT } from './i18n/useT';
@@ -76,6 +77,12 @@ function AppContent() {
   const [autoGhostPrefs, setAutoGhostPrefs] = useState<AutoGhostPrefs>(readAutoGhostPrefs);
   const [autoGhostNotice, setAutoGhostNotice] = useState<GhostNoticeReason | null>(null);
   const autoGhostTimerRef = useRef<AutoGhostTimer | null>(null);
+  // Minimizar a la pastilla tras un rato sin letra sonando (idleCollapse.ts).
+  // `idleCollapsedRef` distingue ese minimizado del manual: solo el primero se
+  // deshace solo cuando vuelve la música.
+  const idleCollapseTimerRef = useRef<AutoGhostTimer | null>(null);
+  const idleCollapsedRef = useRef(false);
+  const idleReopenRef = useRef<IdleReopenState>({ playingSince: null });
   const autoGhostNoticeTimerRef = useRef<number | undefined>(undefined);
   const showGhostNotice = useCallback((reason: GhostNoticeReason) => {
     setAutoGhostNotice(reason);
@@ -183,6 +190,9 @@ function AppContent() {
 
   useEffect(() => {
     if (!collapsed && prevCollapsedRef.current) expandedAtRef.current = performance.now();
+    // Abierto por cualquier vía (SING, canción nueva, reapertura): el
+    // minimizado por inactividad terminó.
+    if (!collapsed) idleCollapsedRef.current = false;
     prevCollapsedRef.current = collapsed;
     void window.api?.setCollapsed?.(collapsed);
   }, [collapsed]);
@@ -359,12 +369,64 @@ function AppContent() {
 
   useEffect(() => () => autoGhostTimerRef.current?.dispose(), []);
 
+  // Sin letra sonando durante N minutos → minimizar a la pastilla. Mismo
+  // temporizador genérico que el fantasma: la actividad sobre el HUD (abajo)
+  // también reinicia esta cuenta.
+  const lyricsPlaying = Boolean(model.lyrics_playing);
+  useEffect(() => {
+    if (!idleCollapseTimerRef.current) {
+      idleCollapseTimerRef.current = new AutoGhostTimer(() => {
+        idleCollapsedRef.current = true;
+        idleReopenRef.current = { playingSince: null };
+        setCollapsed(true);
+        setGhost(false);
+        setAutoGhostNotice(null);
+      });
+    }
+    idleCollapseTimerRef.current.update({
+      enabled: autoGhostPrefs.collapseWhenIdle,
+      idleMs: autoGhostPrefs.collapseIdleMinutes * 60_000,
+      eligible: idleCollapseEligible({
+        collapsed,
+        tangible,
+        settingsOpen,
+        welcomeOpen,
+        manualSearchOpen,
+        lyricsPlaying,
+      }),
+    });
+  }, [autoGhostPrefs, collapsed, tangible, settingsOpen, welcomeOpen, manualSearchOpen, lyricsPlaying]);
+
+  useEffect(() => () => idleCollapseTimerRef.current?.dispose(), []);
+
+  // Minimizado por inactividad y la letra vuelve a sonar de forma sostenida
+  // (misma canción reanudada, o una nueva): reabrir en fantasma, igual que la
+  // apertura automática. El modelo llega cada ~100 ms, así que position_ms
+  // sirve de reloj para este efecto.
+  useEffect(() => {
+    const step = idleReopenStep(idleReopenRef.current, {
+      collapsed,
+      idleCollapsed: idleCollapsedRef.current,
+      lyricsPlaying,
+      openOnRecognize: autoGhostPrefs.openOnRecognize,
+      now: Date.now(),
+    });
+    idleReopenRef.current = step.state;
+    if (!step.reopen) return;
+    setGhost(true);
+    window.clearTimeout(hideTimerRef.current);
+    setChromeVisible(false);
+    showGhostNotice('auto-open');
+    setCollapsed(false);
+  }, [collapsed, lyricsPlaying, model.position_ms, autoGhostPrefs.openOnRecognize, showGhostNotice]);
+
   // Actividad del usuario sobre el HUD: reinicia la cuenta del intangible
   // automático. Con la ventana click-through los mousemove reenviados no cuentan.
   useEffect(() => {
     const onActivity = (e: Event) => {
       if (isHudActivity(e.type, clickThroughRef.current)) {
         autoGhostTimerRef.current?.activity();
+        idleCollapseTimerRef.current?.activity();
       }
     };
     const types = [

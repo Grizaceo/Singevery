@@ -6,6 +6,8 @@
 // acepta schedule/cancel inyectables.
 // ============================================================================
 
+import { DEFAULT_IDLE_COLLAPSE_MIN, nearestIdleCollapseOption } from './idleCollapse';
+
 export interface AutoGhostPrefs {
   enabled: boolean;
   /** Segundos de inactividad antes de pasar a fantasma. */
@@ -16,6 +18,13 @@ export interface AutoGhostPrefs {
    * esté haciendo. En false se queda como pastilla hasta que la pulse.
    */
   openOnRecognize: boolean;
+  /**
+   * Minimizar a la pastilla tras `collapseIdleMinutes` sin letra sonando
+   * (idleCollapse.ts). Vive aquí porque comparte almacenamiento y sección de
+   * Ajustes con el resto de automatismos por inactividad.
+   */
+  collapseWhenIdle: boolean;
+  collapseIdleMinutes: number;
 }
 
 export const AUTO_GHOST_KEY = 'espejo.widget.autoGhost';
@@ -26,6 +35,8 @@ export const DEFAULT_AUTO_GHOST: AutoGhostPrefs = {
   enabled: true,
   idleSeconds: 60,
   openOnRecognize: true,
+  collapseWhenIdle: true,
+  collapseIdleMinutes: DEFAULT_IDLE_COLLAPSE_MIN,
 };
 
 function nearestIdleOption(seconds: number): number {
@@ -56,7 +67,17 @@ export function readAutoGhostPrefs(): AutoGhostPrefs {
         typeof parsed.openOnRecognize === 'boolean'
           ? parsed.openOnRecognize
           : DEFAULT_AUTO_GHOST.openOnRecognize;
-      return { enabled, idleSeconds, openOnRecognize };
+      // Prefs guardadas antes de existir la opción: se activa con su valor
+      // por defecto (el pedido es que el widget se retire solo).
+      const collapseWhenIdle =
+        typeof parsed.collapseWhenIdle === 'boolean'
+          ? parsed.collapseWhenIdle
+          : DEFAULT_AUTO_GHOST.collapseWhenIdle;
+      const collapseIdleMinutes =
+        typeof parsed.collapseIdleMinutes === 'number' && Number.isFinite(parsed.collapseIdleMinutes)
+          ? nearestIdleCollapseOption(parsed.collapseIdleMinutes)
+          : DEFAULT_AUTO_GHOST.collapseIdleMinutes;
+      return { enabled, idleSeconds, openOnRecognize, collapseWhenIdle, collapseIdleMinutes };
     }
   } catch {
     /* ídem widgetPrefs: si el almacenamiento falla, defaults */

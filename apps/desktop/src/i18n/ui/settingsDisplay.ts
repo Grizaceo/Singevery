@@ -53,6 +53,10 @@ export const enSettingsDisplay = {
     'Open automatically when a song is recognized (from SING)',
   'settingsDisplay.hint.openOnRecognize':
     "It opens in click-through mode so it never steals your clicks. When off, it stays as SING (with a green dot) until you click it.",
+  'settingsDisplay.collapseWhenIdle':
+    'Shrink to the music icon (SING) when nothing has been playing for a while',
+  'settingsDisplay.hint.collapseWhenIdle':
+    "If no song with lyrics plays for that long (nothing recognized, playback paused, or the song is over) and you don't touch the widget, it shrinks back to SING. It keeps listening, and with \u201cOpen automatically\u201d on it comes back by itself when the music returns.",
   'settingsDisplay.group.readingExtras': 'Reading extras',
   'settingsDisplay.pinyinTones': 'Tone marks in Chinese pinyin (nǐ hǎo vs ni hao)',
   'settingsDisplay.spanishIpa':
@@ -110,6 +114,10 @@ export const esSettingsDisplay: { [K in keyof typeof enSettingsDisplay]: string 
     'Abrirse solo al reconocer una canción (desde SING)',
   'settingsDisplay.hint.openOnRecognize':
     'Se abre en modo intangible para no atrapar tus clics. Desactivado, se queda como SING (con un punto verde) hasta que lo pulses.',
+  'settingsDisplay.collapseWhenIdle':
+    'Minimizarse al símbolo de música (SING) tras un rato sin canciones',
+  'settingsDisplay.hint.collapseWhenIdle':
+    'Si durante ese tiempo no suena ninguna canción con letra (no se reconoce nada, el reproductor está en pausa o la canción terminó) y no tocas el widget, vuelve a ser SING. Sigue escuchando y, con «Abrirse solo» activado, se vuelve a abrir cuando regresa la música.',
   'settingsDisplay.group.readingExtras': 'Extras de lectura',
   'settingsDisplay.pinyinTones': 'Tonos en el pinyin chino (nǐ hǎo vs ni hao)',
   'settingsDisplay.spanishIpa':

@@ -1834,6 +1834,7 @@ export class StateStore {
       status,
       ...this.syncModelFields(Date.now()),
       recognition_warning: isAuddTokenInvalid() ? 'audd_invalid_token' : null,
+      lyrics_playing: false,
     };
   }
 
@@ -1862,6 +1863,8 @@ export class StateStore {
       position_ms: Math.round(displayed),
       ...this.syncModelFields(now),
       recognition_warning: isAuddTokenInvalid() ? 'audd_invalid_token' : null,
+      // Letra sonando de verdad: reloj en marcha y dentro de la canción.
+      lyrics_playing: !this.clock.isClockPaused() && this.engine.isWithinSong(displayed),
     };
     this.emit(full);
   }
