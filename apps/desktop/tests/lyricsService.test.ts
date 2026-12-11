@@ -146,8 +146,12 @@ describe('lrclibProvider', () => {
     vi.stubGlobal('fetch', fetchMock);
     const raw = await lrclibProvider.lookup({ title: 't', artist: 'a' });
     expect(raw?.synced).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/search?');
+    // Nunca /get (exige duración). La plana de la búsqueda por campos dispara
+    // una búsqueda general por si hay sincronizada con otro título.
+    const urls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
+    expect(urls).toHaveLength(2);
+    expect(urls.every((u) => u.includes('/search?'))).toBe(true);
+    expect(urls[1]).toContain('q=');
   });
 
   it('cae a q= cuando /search por artista+título no devuelve resultados', async () => {

@@ -255,23 +255,28 @@ function rawText(raw: RawLyrics): string {
  * queda con la plana exacta: una plana correcta nunca se pierde por un fallo
  * en la búsqueda alternativa.
  */
+/**
+ * ¿`raw` sirve para reemplazar a la plana `base`? Tiene que ser sincronizada y
+ * no cambiar de idioma: si la plana ya está en la escritura esperada del
+ * artista conocido, la alternativa no puede estar en otra.
+ */
+function syncedUpgradeValidator(
+  query: LyricsQuery,
+  base: RawLyrics | null,
+): (raw: RawLyrics | null) => raw is RawLyrics {
+  const baseScript = base != null ? isInExpectedScript(query.artist, rawText(base)) : null;
+  return (raw: RawLyrics | null): raw is RawLyrics => {
+    if (raw == null || !raw.synced) return false;
+    return !(baseScript === true && isInExpectedScript(query.artist, rawText(raw)) === false);
+  };
+}
+
 async function findSyncedAlternative(
   query: LyricsQuery,
   signal?: AbortSignal,
   exact: RawLyrics | null = null,
 ): Promise<RawLyrics | null> {
-  const exactScript =
-    exact != null ? isInExpectedScript(query.artist, rawText(exact)) : null;
-  const isValid = (raw: RawLyrics | null): raw is RawLyrics => {
-    if (raw == null || !raw.synced) return false;
-    if (
-      exactScript === true &&
-      isInExpectedScript(query.artist, rawText(raw)) === false
-    ) {
-      return false;
-    }
-    return true;
-  };
+  const isValid = syncedUpgradeValidator(query, exact);
   try {
     if (query.album) {
       const noAlbum = await tryGet({ ...query, album: null }, signal);
@@ -331,7 +336,21 @@ export const lrclibProvider: LyricsProvider = {
       return native && (native.synced || !exact.synced) ? native : exact;
     }
     const searched = await trySearch(query, signal);
-    if (searched) return searched;
-    return tryGeneralSearch(query, signal);
+    if (searched == null) return tryGeneralSearch(query, signal);
+    if (searched.synced) return searched;
+    // La búsqueda por campos solo trajo una PLANA: la general (q=) también
+    // encuentra entradas con el título en otra escritura, que la búsqueda por
+    // campos no devuelve. Caso real: sin duración (no hay /get), "Q&A
+    // Recital!" de Haruka Tomatsu solo calzaba una plana subida a la versión
+    // "(Instrumental)", mientras "Q&A リサイタル！" estaba sincronizada.
+    // Ante cualquier fallo se queda la plana.
+    const isValid = syncedUpgradeValidator(query, searched);
+    try {
+      const general = await tryGeneralSearch(query, signal);
+      if (isValid(general)) return general;
+    } catch {
+      // la plana ya encontrada sigue siendo la mejor respuesta
+    }
+    return searched;
   },
 };

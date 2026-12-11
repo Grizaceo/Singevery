@@ -200,4 +200,68 @@ describe('lrclibProvider.lookup — upgrade plana → sincronizada', () => {
     expect(raw?.synced).toBe(false);
     expect(raw?.plain).toContain('夜の街');
   });
+  // Caso real (2026-11-26): Shazam no da duración → no hay /get. La búsqueda
+  // por campos de "Q&A Recital!" trae una docena de entradas marcadas
+  // instrumentales sin letra y UNA plana subida a "(Instrumental)"; la
+  // sincronizada está como "Q&A リサイタル！" y solo aparece en la general.
+  describe('sin duración: la búsqueda por campos solo trae una plana', () => {
+    const QA_QUERY: LyricsQuery = {
+      title: 'Q&A Recital!',
+      artist: 'Haruka Tomatsu',
+      album: null,
+      durationMs: null,
+    };
+    const qa = (over: Record<string, unknown>) =>
+      entry({ trackName: 'Q&A Recital!', artistName: 'Haruka Tomatsu', albumName: 'Q&A Recital!', ...over });
+    const FIELDS = [
+      qa({ id: 3690942, duration: 289, instrumental: true, plainLyrics: null }),
+      qa({ id: 10417566, duration: 290, instrumental: true, plainLyrics: null }),
+      qa({ id: 23951720, trackName: 'Q&A Recital!  (Instrumental)', duration: 288, plainLyrics: JA_TEXT }),
+    ];
+    const JA_SYNCED = qa({
+      id: 24683629,
+      trackName: 'Q&A リサイタル！',
+      duration: 289.8,
+      syncedLyrics: JA_LRC,
+      plainLyrics: JA_TEXT,
+    });
+    const DONUTS = qa({ id: 16900022, trackName: 'Donuts', duration: 273, syncedLyrics: EN_LRC });
+
+    function serve(general: unknown[] | 'error') {
+      appFetchMock.mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/search?') && url.includes('track_name=')) return jsonResponse(200, FIELDS);
+        if (url.includes('/search?') && url.includes('q=')) {
+          return general === 'error' ? jsonResponse(500, {}) : jsonResponse(200, general);
+        }
+        return jsonResponse(404, {});
+      });
+    }
+
+    it('la general trae la sincronizada con el título en japonés → la usa', async () => {
+      serve([...FIELDS, JA_SYNCED, DONUTS]);
+      const raw = await lrclibProvider.lookup(QA_QUERY);
+      expect(raw?.synced).toBe(true);
+      expect(raw?.meta?.id).toBe(24683629);
+      // Sin duración no hay /get: búsqueda por campos y luego la general.
+      const urls = calledUrls();
+      expect(urls).toHaveLength(2);
+      expect(urls[0]).toContain('track_name=');
+      expect(urls[1]).toContain('q=');
+    });
+
+    it('la general tampoco tiene sincronizada → se queda la plana', async () => {
+      serve(FIELDS);
+      const raw = await lrclibProvider.lookup(QA_QUERY);
+      expect(raw?.synced).toBe(false);
+      expect(raw?.meta?.id).toBe(23951720);
+    });
+
+    it('la general falla → se queda la plana sin lanzar', async () => {
+      serve('error');
+      const raw = await lrclibProvider.lookup(QA_QUERY);
+      expect(raw?.synced).toBe(false);
+      expect(raw?.meta?.id).toBe(23951720);
+    });
+  });
 });
