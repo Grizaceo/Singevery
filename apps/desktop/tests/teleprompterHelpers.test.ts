@@ -4,6 +4,7 @@ import {
   splitNextTiers,
   tierSizes,
   contextScale,
+  interludeDotFills,
 } from '../src/teleprompter/teleprompterHelpers';
 
 describe('teleprompterHelpers tiers', () => {
@@ -74,5 +75,18 @@ describe('teleprompterHelpers tiers', () => {
     const sizes = tierSizes(1, false, 10);
     expect(parseFloat(sizes.current)).toBeGreaterThan(parseFloat(sizes.nextAdjacent));
     expect(parseFloat(sizes.nextAdjacent)).toBeGreaterThan(parseFloat(sizes.far));
+  });
+});
+
+describe('interludeDotFills', () => {
+  it('los puntos se llenan uno tras otro con el avance', () => {
+    expect(interludeDotFills(0)).toEqual([0, 0, 0]);
+    expect(interludeDotFills(0.5)).toEqual([1, 0.5, 0]);
+    expect(interludeDotFills(1)).toEqual([1, 1, 1]);
+  });
+
+  it('acota avances fuera de rango', () => {
+    expect(interludeDotFills(-1)).toEqual([0, 0, 0]);
+    expect(interludeDotFills(3)).toEqual([1, 1, 1]);
   });
 });

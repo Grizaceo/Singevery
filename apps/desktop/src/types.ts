@@ -209,6 +209,14 @@ export interface IpaInfo {
   caveat: string;
 }
 
+/** Pausa instrumental entre dos líneas (o antes de la primera). */
+export interface Interlude {
+  /** Avance 0..1 desde que terminó la línea anterior hasta la próxima. */
+  progress: number;
+  /** ms que faltan para que empiece la próxima línea. */
+  remaining_ms: number;
+}
+
 /** Estado que el main envía al renderer por IPC ~10 veces por segundo. */
 export interface RenderModel {
   previous_lines: RenderLine[];
@@ -256,6 +264,19 @@ export interface RenderModel {
    * para que se pueda leer con anticipación.
    */
   fast_pace?: boolean;
+  /**
+   * Pausa instrumental en curso (intro o hueco largo entre versos): no hay
+   * línea que cantar, así que current_line va vacía y el teleprompter dibuja
+   * un indicador ♪ con el avance hacia la próxima línea (next_lines[0]).
+   * Ausente/null = se está cantando una línea.
+   */
+  interlude?: Interlude | null;
+  /**
+   * true mientras hay letra sonando de verdad: cargada, con el reloj en marcha
+   * y sin haber pasado el final de la canción. Lo usa el renderer para saber
+   * cuándo el widget lleva rato sin nada útil que mostrar (minimizar a SING).
+   */
+  lyrics_playing?: boolean;
   /**
    * Posición actual de la canción en ms (para alinear la melodía de
    * referencia del pitch con los timestamps de las líneas).

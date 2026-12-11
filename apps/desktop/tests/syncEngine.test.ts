@@ -5,7 +5,13 @@
 // ============================================================================
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SyncEngine, computeLocalGapMs, targetLeadMs } from '../electron/core/syncEngine';
+import {
+  SyncEngine,
+  computeLocalGapMs,
+  lineEndMs,
+  targetLeadMs,
+  typicalLineMs,
+} from '../electron/core/syncEngine';
 import type { TimedLyrics } from '../src/types';
 
 describe('SyncEngine', () => {
@@ -58,7 +64,7 @@ describe('SyncEngine', () => {
     expect(model.current_line.text).toBe('');
   });
 
-  it('muestra "..." en el intro instrumental', () => {
+  it('en el intro instrumental muestra un interludio con la primera línea anunciada', () => {
     // 500ms antes de la primera línea que empieza en 0 no aplica; uso una
     // letra con intro para este caso.
     const withIntro: TimedLyrics = {
@@ -69,9 +75,12 @@ describe('SyncEngine', () => {
     const e = new SyncEngine();
     e.setLyrics(withIntro);
     const model = e.getRenderModel(1000);
-    expect(model.current_line.text).toBe('...');
+    // Antes era status IDLE con "..." y el teleprompter solo pintaba el pie:
+    // la primera línea no se veía hasta que empezaba.
+    expect(model.status).toBe('DISPLAYING');
+    expect(model.current_line.text).toBe('');
+    expect(model.interlude).toEqual({ progress: 0.2, remaining_ms: 4000 });
     expect(model.next_lines).toEqual([{ text: 'Primera', start_ms: 5000, end_ms: 8000 }]);
-    expect(model.status).toBe('IDLE');
   });
 
   it('expone current_line_progress interpolado dentro de la línea', () => {
@@ -267,5 +276,143 @@ describe('SyncEngine anticipación adaptativa', () => {
     const m = e.getRenderModel(1500); // retroceso → reset
     expect(m.current_line.text).toBe('L1');
     expect(m.fast_pace).toBeUndefined();
+  });
+});
+
+describe('SyncEngine — fin cantado e interludios', () => {
+  // Ritmo típico 3 s (huecos de 3 s entre las líneas del verso).
+  const verse = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ start_ms: from + i * 3000, text: `L${from + i * 3000}` }));
+
+  it('typicalLineMs: mediana de los huecos sin contar silencios largos', () => {
+    expect(typicalLineMs([...verse(0, 4), ...verse(40_000, 3)])).toBe(3000);
+    // Sin datos útiles → valor por defecto.
+    expect(typicalLineMs([{ start_ms: 0, text: 'a' }, { start_ms: 30_000, text: 'b' }])).toBe(3500);
+  });
+
+  it('lineEndMs: hueco corto = hasta la siguiente; largo = estimación que deja interludio', () => {
+    const lines = [...verse(0, 3), ...verse(40_000, 2)];
+    // L0 → L3000: hueco corto.
+    expect(lineEndMs(lines, 0, 3000)).toBe(3000);
+    // L6000 → L40000 (34 s): 3 s × 1.5 = 4.5 s cantados.
+    expect(lineEndMs(lines, 2, 3000)).toBe(10_500);
+    // Un hueco de 10 s nunca deja menos de 5 s de interludio.
+    const tight = [{ start_ms: 0, text: 'a' }, { start_ms: 10_000, text: 'b' }];
+    expect(lineEndMs(tight, 0, 6000)).toBe(5000);
+    // La última línea también tiene fin estimado.
+    expect(lineEndMs(lines, 4, 3000)).toBe(43_000 + 4500);
+  });
+
+  it('lineEndMs: end_ms explícito (marca del LRC) manda', () => {
+    const lines = [{ start_ms: 0, end_ms: 2200, text: 'a' }, { start_ms: 20_000, text: 'b' }];
+    expect(lineEndMs(lines, 0, 3000)).toBe(2200);
+  });
+
+  it('lineEndMs: con palabras (A2) no termina antes de la última palabra', () => {
+    const lines = [
+      {
+        start_ms: 0,
+        text: 'long held line',
+        words: [
+          { start_ms: 0, text: 'long ' },
+          { start_ms: 1000, text: 'held ' },
+          { start_ms: 6000, text: 'line' },
+        ],
+      },
+      { start_ms: 30_000, text: 'next' },
+    ];
+    expect(lineEndMs(lines, 0, 2000)).toBe(6800);
+  });
+
+  it('pasado el fin cantado de la línea, un hueco largo muestra el interludio', () => {
+    const lyrics: TimedLyrics = { source: 'Test', synced: true, lines: [...verse(0, 3), ...verse(40_000, 2)] };
+    const probe = (positionMs: number) => {
+      const e = new SyncEngine();
+      e.setLyrics(lyrics);
+      return e.getRenderModel(positionMs);
+    };
+    // Cantando L6000: el resaltado termina con la frase (4.5 s), no a cámara
+    // lenta hasta el verso siguiente (34 s).
+    const singing = probe(8250);
+    expect(singing.current_line.text).toBe('L6000');
+    expect(singing.current_line_progress).toBeCloseTo(0.5);
+    expect(singing.interlude).toBeUndefined();
+
+    // A mitad del solo: interludio, la línea cantada pasa a contexto previo y
+    // la próxima se anuncia.
+    const solo = probe(25_250);
+    expect(solo.status).toBe('DISPLAYING');
+    expect(solo.current_line.text).toBe('');
+    expect(solo.interlude?.progress).toBeCloseTo(0.5);
+    expect(solo.interlude?.remaining_ms).toBe(14_750);
+    expect(solo.previous_lines.map((l) => l.text)).toEqual(['L3000', 'L6000']);
+    expect(solo.next_lines.map((l) => l.text)).toEqual(['L40000', 'L43000']);
+
+    // Al llegar el verso, vuelve la letra normal.
+    expect(probe(40_000).current_line.text).toBe('L40000');
+  });
+
+  it('un hueco corto tras un end_ms explícito no parpadea a interludio', () => {
+    const lyrics: TimedLyrics = {
+      source: 'Test',
+      synced: true,
+      lines: [
+        { start_ms: 0, end_ms: 2000, text: 'a' },
+        { start_ms: 4000, text: 'b' },
+      ],
+    };
+    const e = new SyncEngine();
+    e.setLyrics(lyrics);
+    const model = e.getRenderModel(3000);
+    expect(model.current_line.text).toBe('a');
+    expect(model.current_line_progress).toBe(1);
+    expect(model.interlude).toBeUndefined();
+  });
+
+  it('una línea con end_ms en mitad de la canción no salta a la última línea', () => {
+    // Antes, una posición en el hueco tras un end_ms explícito no caía en
+    // ninguna línea y el motor "anclaba al final".
+    const lyrics: TimedLyrics = {
+      source: 'Test',
+      synced: true,
+      lines: [
+        { start_ms: 0, end_ms: 2000, text: 'a' },
+        { start_ms: 3000, text: 'b' },
+        { start_ms: 6000, text: 'c' },
+        { start_ms: 9000, text: 'last' },
+      ],
+    };
+    const e = new SyncEngine();
+    e.setLyrics(lyrics);
+    expect(e.getRenderModel(2500).current_line.text).toBe('a');
+  });
+
+  it('isWithinSong: de la intro hasta un margen tras la última línea', () => {
+    const e = new SyncEngine();
+    expect(e.isWithinSong(1000)).toBe(false); // sin letra
+    e.setLyrics({ source: 'Test', synced: true, lines: verse(5000, 3) });
+    expect(e.isWithinSong(0)).toBe(true); // intro
+    // Última línea a los 11 s + 4.5 s cantados + 20 s de margen.
+    expect(e.isWithinSong(35_500)).toBe(true);
+    expect(e.isWithinSong(35_501)).toBe(false);
+  });
+});
+
+describe('SyncEngine — letra plana', () => {
+  it('sin tiempos reales no inventa interludios ni fin estimado', () => {
+    const e = new SyncEngine();
+    e.setLyrics({
+      source: 'Test',
+      synced: false,
+      lines: [
+        { start_ms: 0, text: 'a' },
+        { start_ms: 20_000, text: 'b' },
+      ],
+    });
+    const model = e.getRenderModel(15_000);
+    expect(model.interlude).toBeUndefined();
+    expect(model.current_line.text).toBe('a');
+    // El avance reparte la línea hasta la siguiente, como siempre.
+    expect(model.current_line_progress).toBeCloseTo(0.75);
   });
 });

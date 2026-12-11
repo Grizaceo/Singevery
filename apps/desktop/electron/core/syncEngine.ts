@@ -74,22 +74,100 @@ const LEAD_SLEW_PER_MS = 0.5;
 /** Salto de posición mayor a esto (o retroceso) = seek: el lead se resetea. */
 const SEEK_JUMP_MS = 2000;
 
-/** Índice de la línea activa en `positionMs`, o -1 si no cae en ninguna. */
-function findLineIndex(lines: LyricLine[], positionMs: number): number {
-  for (let i = 0; i < lines.length; i++) {
-    const start = lines[i].start_ms;
-    let end: number;
-    if (lines[i].end_ms != null) {
-      end = lines[i].end_ms as number;
-    } else if (i + 1 < lines.length) {
-      end = lines[i + 1].start_ms;
+/**
+ * Índice de la última línea que ya empezó en `positionMs` (-1 = todavía no
+ * empezó ninguna: intro). Que la línea haya terminado de cantarse no la saca
+ * de aquí: eso lo decide lineEndMs + la lógica de interludio.
+ */
+function lastStartedIndex(lines: LyricLine[], positionMs: number): number {
+  let lo = 0;
+  let hi = lines.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].start_ms <= positionMs) {
+      found = mid;
+      lo = mid + 1;
     } else {
-      end = Number.MAX_SAFE_INTEGER;
+      hi = mid - 1;
     }
-    if (start <= positionMs && positionMs < end) return i;
   }
-  return -1;
+  return found;
 }
+
+// ============================================================================
+// Fin cantado de cada línea e interludios instrumentales
+//
+// El LRC solo dice cuándo EMPIEZA cada línea. Sin un fin, la última frase
+// antes de un solo de guitarra se quedaba "cantándose" 15–30 s: el resaltado
+// cruzaba la línea a cámara lenta y el verso siguiente no se anunciaba. En la
+// caché de este equipo, 231 de 331 letras tienen huecos de más de 10 s
+// (mediana 15 s). Ahora:
+//   - si el archivo trae la marca de fin (`[mm:ss.xx]` vacío → end_ms), manda;
+//   - si no, y el hueco hasta la siguiente es largo, se estima lo que dura
+//     cantarla con el ritmo típico de la propia canción;
+//   - pasado ese fin, si queda un hueco largo, se muestra un interludio ♪ con
+//     el avance hacia la próxima línea.
+// ============================================================================
+
+/** Hueco entre inicios (ms) desde el cual se estima el fin de la línea. Por
+ *  debajo, la línea dura hasta la siguiente (lo de siempre). */
+const LONG_GAP_MS = 10_000;
+/** Silencio mínimo (ms) entre el fin de una línea y la siguiente para mostrar
+ *  el interludio. Más corto, la línea terminada sigue siendo la actual. */
+const INTERLUDE_MIN_MS = 5_000;
+/** Duración cantada estimada = ritmo típico × este factor (la frase previa a
+ *  un instrumental suele alargar su última sílaba). */
+const SUNG_TYPICAL_FACTOR = 1.5;
+const SUNG_MIN_MS = 2_500;
+const SUNG_MAX_MS = 8_000;
+/** Ritmo típico cuando la canción no da datos (todo huecos largos). */
+const DEFAULT_TYPICAL_LINE_MS = 3_500;
+/** Con palabras (A2), la línea dura al menos hasta su última palabra + esto. */
+const LAST_WORD_TAIL_MS = 800;
+
+/** Mediana del hueco entre inicios consecutivos sin contar silencios largos:
+ *  lo que tarda en cantarse una línea normal de ESTA canción. */
+export function typicalLineMs(lines: LyricLine[]): number {
+  const gaps: number[] = [];
+  for (let i = 0; i + 1 < lines.length; i += 1) {
+    const gap = lines[i + 1].start_ms - lines[i].start_ms;
+    if (gap > 0 && gap < FAST_SECTION_BREAK_MS) gaps.push(gap);
+  }
+  if (gaps.length === 0) return DEFAULT_TYPICAL_LINE_MS;
+  gaps.sort((a, b) => a - b);
+  const mid = Math.floor(gaps.length / 2);
+  return gaps.length % 2 === 1 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+}
+
+/**
+ * Instante (ms) en que termina de cantarse la línea `index`. Usa end_ms si lo
+ * hay; si el hueco hasta la siguiente es corto, el inicio de la siguiente; si
+ * es largo (o es la última línea), una estimación con el ritmo típico, que
+ * siempre deja al menos INTERLUDE_MIN_MS de interludio. Función pura.
+ */
+export function lineEndMs(lines: LyricLine[], index: number, typicalMs: number): number {
+  const line = lines[index];
+  if (line.end_ms != null && line.end_ms > line.start_ms) return line.end_ms;
+  const next = lines[index + 1];
+  const gap = next ? next.start_ms - line.start_ms : Number.POSITIVE_INFINITY;
+  if (gap < LONG_GAP_MS) return next.start_ms;
+
+  let sung = Math.max(SUNG_MIN_MS, Math.min(SUNG_MAX_MS, typicalMs * SUNG_TYPICAL_FACTOR));
+  if (next) sung = Math.min(sung, gap - INTERLUDE_MIN_MS);
+  // Los tiempos por palabra son datos, no estimación: la línea no termina
+  // antes de su última palabra (aunque eso acorte o anule el interludio).
+  const words = line.words;
+  if (words && words.length > 0) {
+    sung = Math.max(sung, words[words.length - 1].start_ms - line.start_ms + LAST_WORD_TAIL_MS);
+  }
+  if (next) sung = Math.min(sung, gap);
+  return line.start_ms + Math.round(sung);
+}
+
+/** Margen tras el fin de la última línea durante el cual la canción se
+ *  considera todavía sonando (outro instrumental). */
+const SONG_TAIL_MS = 20_000;
 
 /**
  * Mediana del gap entre inicios de líneas alrededor de `index` (desde la
@@ -164,6 +242,8 @@ const NO_LYRICS_MODEL: RenderModel = {
 
 export class SyncEngine {
   private currentLyrics: TimedLyrics | null = null;
+  /** Ritmo típico de la letra cargada (typicalLineMs), calculado al cargarla. */
+  private typicalMs = DEFAULT_TYPICAL_LINE_MS;
   /** Lead suavizado actual de la anticipación adaptativa (ms). */
   private smoothedLeadMs = 0;
   /** Última posición vista, para derivar el avance reproducido (suavizado). */
@@ -179,12 +259,63 @@ export class SyncEngine {
 
   setLyrics(lyrics: TimedLyrics | null): void {
     this.currentLyrics = lyrics;
+    this.typicalMs = lyrics?.lines?.length ? typicalLineMs(lyrics.lines) : DEFAULT_TYPICAL_LINE_MS;
     this.smoothedLeadMs = 0;
     this.lastPositionMs = null;
   }
 
   getLyrics(): TimedLyrics | null {
     return this.currentLyrics;
+  }
+
+  /**
+   * true si `positionMs` cae dentro de la canción: desde la intro hasta un
+   * margen tras el fin estimado de la última línea. Fuera de eso (o sin letra)
+   * no hay nada que acompañar.
+   */
+  isWithinSong(positionMs: number): boolean {
+    const lines = this.currentLyrics?.lines;
+    if (!lines || lines.length === 0) return false;
+    const end = lineEndMs(lines, lines.length - 1, this.typicalMs);
+    return positionMs >= 0 && positionMs <= end + SONG_TAIL_MS;
+  }
+
+  /** Modelo de interludio: la línea `prevIndex` ya terminó (−1 = intro) y la
+   *  siguiente empieza en `toMs`. */
+  private interludeModel(
+    lines: LyricLine[],
+    prevIndex: number,
+    fromMs: number,
+    toMs: number,
+    positionMs: number,
+    status: Status,
+    ipaInfo: IpaInfo | null,
+  ): RenderModel {
+    const windowSize = this.renderConfig.windowSize;
+    const previousLines: RenderLine[] = [];
+    for (let i = Math.max(0, prevIndex + 1 - windowSize); i <= prevIndex; i++) {
+      previousLines.push(toRenderLine(lines[i]));
+    }
+    const nextLines: RenderLine[] = [];
+    for (let i = prevIndex + 1; i < Math.min(lines.length, prevIndex + 1 + windowSize); i++) {
+      nextLines.push(toRenderLine(lines[i]));
+    }
+    const span = toMs - fromMs;
+    const progress = span > 0 ? Math.max(0, Math.min(1, (positionMs - fromMs) / span)) : 1;
+    return {
+      previous_lines: previousLines,
+      current_line: { text: '' },
+      next_lines: nextLines,
+      font_scale: this.renderConfig.fontScale,
+      opacity: this.renderConfig.opacity,
+      alignment: this.renderConfig.alignment,
+      mirror_mode: this.renderConfig.mirrorMode,
+      text_color: '#ffffff',
+      text_vignette_light: false,
+      status,
+      interlude: { progress, remaining_ms: Math.max(0, Math.round(toMs - positionMs)) },
+      ipa_info: ipaInfo,
+    };
   }
 
   getRenderModel(positionMs: number, status: Status = 'DISPLAYING'): RenderModel {
@@ -212,9 +343,8 @@ export class SyncEngine {
     }
 
     // 1. Línea bajo la posición REAL (base para medir densidad local).
-    const rawIndex = findLineIndex(lines, positionMs);
-    const paceIndex =
-      rawIndex !== -1 ? rawIndex : positionMs < lines[0].start_ms ? 0 : lines.length - 1;
+    const rawIndex = lastStartedIndex(lines, positionMs);
+    const paceIndex = rawIndex !== -1 ? rawIndex : 0;
     const target = targetLeadMs(computeLocalGapMs(lines, paceIndex));
     if (elapsedMs != null && elapsedMs >= 0 && elapsedMs <= SEEK_JUMP_MS) {
       const maxStep = LEAD_SLEW_PER_MS * elapsedMs;
@@ -225,28 +355,40 @@ export class SyncEngine {
     const fastPace = this.smoothedLeadMs >= FAST_FLAG_LEAD_MS;
 
     // 2. Línea actual con el reloj efectivo (adelantado en secciones densas).
-    let currentIndex = findLineIndex(lines, effectiveMs);
+    const currentIndex = lastStartedIndex(lines, effectiveMs);
 
-    // 3. Si no cae en ninguna línea:
+    // 3. Intro instrumental: interludio hasta la primera línea, que ya se
+    //    muestra como la próxima (antes solo se veía un "..." en el pie).
     if (currentIndex === -1) {
-      if (effectiveMs < lines[0].start_ms) {
-        // Intro instrumental: mostrar "..." con la próxima línea.
-        return {
-          previous_lines: [],
-          current_line: { text: '...' },
-          next_lines: [toRenderLine(lines[0])],
-          font_scale: this.renderConfig.fontScale,
-          opacity: this.renderConfig.opacity,
-          alignment: this.renderConfig.alignment,
-          mirror_mode: this.renderConfig.mirrorMode,
-          text_color: '#ffffff',
-          text_vignette_light: false,
-          status: 'IDLE',
-          ipa_info: ipaInfo,
-        };
-      }
-      // Pasamos del final: anclar a la última línea.
-      currentIndex = lines.length - 1;
+      return this.interludeModel(lines, -1, 0, lines[0].start_ms, effectiveMs, status, ipaInfo);
+    }
+
+    // 3b. La línea ya terminó y falta un buen rato para la siguiente: solo,
+    //     puente o hueco largo → interludio con la próxima línea anunciada.
+    //     Pasado el final de la canción se queda la última línea (completa).
+    //     Con letra PLANA los tiempos son un reparto uniforme, no datos: ni
+    //     fin estimado ni interludios (fingirían una precisión que no hay).
+    const following = lines[currentIndex + 1];
+    const timed = lyrics.synced !== false;
+    const endMs = timed
+      ? lineEndMs(lines, currentIndex, this.typicalMs)
+      : (lines[currentIndex].end_ms ?? following?.start_ms);
+    if (
+      timed &&
+      following &&
+      endMs != null &&
+      effectiveMs >= endMs &&
+      following.start_ms - endMs >= INTERLUDE_MIN_MS
+    ) {
+      return this.interludeModel(
+        lines,
+        currentIndex,
+        endMs,
+        following.start_ms,
+        effectiveMs,
+        status,
+        ipaInfo,
+      );
     }
 
     // 4. Extraer la ventana.
@@ -266,10 +408,9 @@ export class SyncEngine {
 
     // Progreso interpolado dentro de la línea actual (resaltado por tiempo).
     // Usa el reloj efectivo para que highlight y anticipación sean coherentes.
-    // Si la línea no tiene end_ms, se estima con el inicio de la siguiente.
-    const nextStartMs =
-      currentIndex + 1 < lines.length ? lines[currentIndex + 1].start_ms : undefined;
-    const progress = computeLineProgress(lines[currentIndex], effectiveMs, nextStartMs);
+    // El fin es el CANTADO (lineEndMs): antes de un instrumental el resaltado
+    // termina con la frase, no a cámara lenta hasta el verso siguiente.
+    const progress = computeLineProgress(lines[currentIndex], effectiveMs, endMs);
 
     // Modo palabra (A2): si la línea tiene words, calcula la palabra activa y
     // su avance. Reutiliza computeLineProgress por palabra (el fin de cada
@@ -283,11 +424,10 @@ export class SyncEngine {
         else break;
       }
       if (wordIndex >= 0) {
-        // Fin de la palabra: inicio de la siguiente, o el fin de la línea
-        // (end_ms o inicio de la línea siguiente) si es la última.
-        const lineEndMs = lines[currentIndex].end_ms ?? nextStartMs;
+        // Fin de la palabra: inicio de la siguiente, o el fin cantado de la
+        // línea si es la última.
         const nextWordStart =
-          wordIndex + 1 < words.length ? words[wordIndex + 1].start_ms : lineEndMs;
+          wordIndex + 1 < words.length ? words[wordIndex + 1].start_ms : endMs;
         wordProgress = computeLineProgress(words[wordIndex], effectiveMs, nextWordStart);
       }
     }

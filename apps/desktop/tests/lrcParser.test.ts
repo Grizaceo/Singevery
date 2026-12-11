@@ -111,6 +111,53 @@ describe('parseLrc', () => {
     expect(lines.map((l) => l.start_ms)).toEqual([10_000, 12_000, 20_000, 120_000, 130_000]);
   });
 
+  it('una línea con timestamp y sin texto marca el fin de la anterior', () => {
+    const lrc = `[00:10.00]Last words before the solo
+[00:14.50]
+[00:40.00]Verse returns
+[03:20.00]Outro line
+[03:25.00]`;
+    const lines = parseLrc(lrc);
+    // La marca no es una línea: no aparece como texto vacío.
+    expect(lines).toEqual([
+      { start_ms: 10_000, end_ms: 14_500, text: 'Last words before the solo' },
+      { start_ms: 40_000, text: 'Verse returns' },
+      { start_ms: 200_000, end_ms: 205_000, text: 'Outro line' },
+    ]);
+  });
+
+  it('marcas de fin: antes de la primera línea, pegadas o coincidentes no cuentan', () => {
+    const lrc = `[00:00.00]
+[00:10.00]Uno
+[00:10.20]
+[00:20.00]
+[00:20.00]Dos
+[00:30.00]Tres`;
+    const lines = parseLrc(lrc);
+    // [00:10.20] queda a 200 ms del inicio (ruido); [00:20.00] coincide con
+    // la siguiente. Ninguna mueve el fin.
+    expect(lines.map((l) => l.end_ms)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('marcas de fin: gana la primera tras el inicio de la línea', () => {
+    const lrc = `[00:10.00]Uno
+[00:13.00]
+[00:15.00]
+[00:30.00]Dos`;
+    expect(parseLrc(lrc)[0].end_ms).toBe(13_000);
+  });
+
+  it('las marcas de fin no inflan un bloque residual frente al real', () => {
+    const lrc = `[03:50.00]outro suelto
+[03:52.00]
+[03:54.00]
+[03:56.00]
+[00:01.00]Line one
+[00:05.00]Line two
+[00:09.00]Line three`;
+    expect(parseLrc(lrc).map((l) => l.text)).toEqual(['Line one', 'Line two', 'Line three']);
+  });
+
   it('retroceso menor (desorden) no parte bloques: solo reordena', () => {
     const lrc = `[00:30.00]Later
 [00:05.00]Earlier

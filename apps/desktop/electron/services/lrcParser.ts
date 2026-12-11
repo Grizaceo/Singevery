@@ -51,6 +51,14 @@ const BLOCK_RESTART_DROP_MS = 60_000;
 interface RawParsedLine {
   minTs: number;
   entries: LyricLine[];
+  /** Línea con timestamp pero sin texto (`[01:23.45]`): marca dónde termina
+   *  de cantarse la línea anterior (suele preceder a un instrumental). */
+  endMarkers?: number[];
+}
+
+/** Línea con letra (no una marca de fin): lo que cuenta para medir bloques. */
+function hasLyrics(line: RawParsedLine): boolean {
+  return line.entries.length > 0;
 }
 
 /**
@@ -80,8 +88,10 @@ function selectPrimaryBlock(rawLines: RawParsedLine[]): RawParsedLine[] {
 
   // Primer bloque con al menos la mitad de líneas que el mayor: evita elegir
   // un fragmento residual, pero prefiere el bloque original sobre su copia.
-  const biggest = Math.max(...blocks.map((block) => block.length));
-  return blocks.find((block) => block.length >= biggest * 0.5) ?? blocks[0];
+  // Las marcas de fin no cuentan como líneas.
+  const size = (block: RawParsedLine[]): number => block.filter(hasLyrics).length;
+  const biggest = Math.max(...blocks.map(size));
+  return blocks.find((block) => size(block) >= biggest * 0.5) ?? blocks[0];
 }
 
 /** Parsea LRC sincronizado a líneas con start_ms. Ignora tags de metadatos.
@@ -118,7 +128,11 @@ export function parseLrc(lrc: string): LyricLine[] {
       }
       continue;
     }
-    if (!text && !words) continue;
+    if (!text && !words) {
+      // Timestamp sin texto: no es una línea, es el fin de la anterior.
+      rawLines.push({ minTs: Math.min(...timestamps), entries: [], endMarkers: timestamps });
+      continue;
+    }
 
     const entries: LyricLine[] = timestamps.map((start_ms) => {
       const entry: LyricLine = { start_ms, text };
@@ -128,9 +142,42 @@ export function parseLrc(lrc: string): LyricLine[] {
     rawLines.push({ minTs: Math.min(...timestamps), entries });
   }
 
-  const lines = selectPrimaryBlock(rawLines).flatMap((raw) => raw.entries);
+  const primary = selectPrimaryBlock(rawLines);
+  const lines = primary.flatMap((raw) => raw.entries);
   lines.sort((a, b) => a.start_ms - b.start_ms);
+  applyEndMarkers(
+    lines,
+    primary.flatMap((raw) => raw.endMarkers ?? []),
+  );
   return lines;
+}
+
+/** Una marca de fin pegada al inicio de su línea es ruido del archivo, no un
+ *  fin real: la línea duraría menos de lo que tarda en leerse. */
+const END_MARKER_MIN_LINE_MS = 500;
+
+/**
+ * Convierte las marcas de fin (`[mm:ss.xx]` sin texto) en `end_ms` de la línea
+ * que estaba sonando. Así el motor sabe cuándo empieza un instrumental en vez
+ * de dejar la última frase "cantándose" hasta el verso siguiente. Gana la
+ * primera marca tras el inicio de cada línea; una marca que coincide con el
+ * inicio de la siguiente no aporta nada. Muta `lines` (ya ordenadas).
+ */
+function applyEndMarkers(lines: LyricLine[], markers: number[]): void {
+  if (lines.length === 0 || markers.length === 0) return;
+  const sorted = [...markers].sort((a, b) => a - b);
+  let i = 0;
+  for (const marker of sorted) {
+    // Última línea que empezó estrictamente antes de la marca.
+    while (i + 1 < lines.length && lines[i + 1].start_ms < marker) i += 1;
+    const line = lines[i];
+    if (line.start_ms >= marker) continue; // marca antes de la primera línea
+    if (line.end_ms != null) continue;
+    const next = lines[i + 1];
+    if (next && next.start_ms <= marker) continue;
+    if (marker - line.start_ms < END_MARKER_MIN_LINE_MS) continue;
+    line.end_ms = marker;
+  }
 }
 
 /** Convierte letra plana (sin timestamps) en líneas espaciadas para visualización. */

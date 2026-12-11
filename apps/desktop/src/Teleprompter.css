@@ -340,6 +340,15 @@ ruby.line-spoken > rt {
     text-align: center;
 }
 
+/* Sin práctica vocal no hay columna de entonación en NINGUNA línea: la pista
+   fija de 90px quedaba vacía (más el gap) y corría la letra ~58px a la
+   izquierda del centro. Se mira el panel entero y no la fila, para que con la
+   práctica activa todas las filas sigan alineadas aunque solo la actual
+   tenga columna. */
+.lyrics-display:not(:has(.line-col-melody)) .line-row:not(:has(.line-col-translation)) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 /* Traducción lado a lado + práctica vocal: tres columnas alineadas
    (letra | traducción | melodía), la melodía con ancho fijo por la misma
    razón que arriba. */
@@ -495,4 +504,78 @@ ruby.line-spoken > rt {
 .lyrics-display.is-status * {
     overflow-wrap: normal;
     word-break: normal;
+}
+
+/* ==========================================================================
+   Cambio de línea: la que entra aparece con un fundido corto y crece apenas
+   desde abajo, para que el ojo note el salto sin perder el sitio. Solo
+   opacidad y escala hacia ADENTRO (≤1): un desplazamiento hacia abajo
+   agrandaría el scrollHeight medido por fitScale.ts y achicaría la letra.
+   ========================================================================== */
+.lyrics-current-enter {
+    animation: lyrics-line-in 0.28s ease-out both;
+    transform-origin: 50% 100%;
+}
+
+@keyframes lyrics-line-in {
+    from {
+        opacity: 0.35;
+        transform: scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* ==========================================================================
+   Interludio instrumental: tres puntos en el lugar de la línea actual que se
+   llenan hasta que entra el verso siguiente (ver InterludeView.tsx).
+   ========================================================================== */
+.interlude {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.32em;
+    /* Misma altura que una línea de texto: el panel no salta al entrar. */
+    min-height: 1.18em;
+    user-select: none;
+}
+
+.interlude-dot {
+    --fill: 0;
+    width: 0.24em;
+    height: 0.24em;
+    border-radius: 50%;
+    background: var(--lyrics-color);
+    opacity: calc(0.22 + 0.78 * var(--fill));
+    transform: scale(calc(0.7 + 0.3 * var(--fill)));
+    box-shadow:
+        0 0 calc(0.18em * var(--fill)) color-mix(in srgb, var(--lyrics-color) 55%, transparent),
+        0 2px 8px rgba(0, 0, 0, 0.85);
+    /* El modelo llega cada 100 ms: la transición rellena el paso. */
+    transition: opacity 0.15s linear, transform 0.15s linear;
+}
+
+.interlude-dot.is-filling {
+    animation: interlude-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes interlude-breathe {
+    50% {
+        filter: brightness(1.25);
+    }
+}
+
+.teleprompter-container.vignette-light .interlude-dot {
+    box-shadow:
+        0 0 calc(0.18em * var(--fill)) rgba(255, 255, 255, 0.55),
+        0 1px 4px rgba(255, 255, 255, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lyrics-current-enter,
+    .interlude-dot.is-filling {
+        animation: none;
+    }
 }

@@ -63,6 +63,16 @@ export function tierSizes(
   };
 }
 
+/** Puntos del indicador de interludio: se encienden uno tras otro a medida
+ *  que se acerca la próxima línea. */
+export const INTERLUDE_DOTS = 3;
+
+/** Encendido (0..1) de cada punto del interludio para un avance dado. Pura. */
+export function interludeDotFills(progress: number, dots = INTERLUDE_DOTS): number[] {
+  const p = Math.max(0, Math.min(1, progress));
+  return Array.from({ length: dots }, (_, i) => Math.max(0, Math.min(1, p * dots - i)));
+}
+
 export const STATUS_LABEL: Record<Status, MessageKey | ''> = {
   IDLE: 'teleprompter.status.idle',
   LISTENING: 'teleprompter.status.listening',

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ReadingMode, RenderModel, TranslationView } from '../types';
 import { LineView } from './LineView';
+import { InterludeView } from './InterludeView';
 import { splitPreviousTiers, splitNextTiers, tierSizes } from './teleprompterHelpers';
 import { computeLegibility } from './legibility';
 import { useFitScale } from './fitScale';
@@ -26,6 +27,9 @@ interface Props {
   /** Score 0..100 contra la referencia (compartido con el badge de la barra). */
   pitchScore?: number | null;
 }
+
+/** ms antes del fin del interludio en que se realza la línea que viene. */
+const NEXT_SOON_MS = 3000;
 
 // La prop `ghost` queda en la interfaz por compatibilidad (App la pasa), pero
 // hoy el efecto fantasma se maneja fuera del teleprompter.
@@ -99,6 +103,15 @@ export const Teleprompter = React.memo(function Teleprompter({
   const prevTiers = splitPreviousTiers(model.previous_lines);
   const nextTiers = splitNextTiers(model.next_lines);
   const sideBySide = translationView === 'side';
+  const interlude = model.interlude ?? null;
+  // Últimos segundos del interludio: la línea que viene se realza para que el
+  // ojo ya esté sobre ella cuando entre (igual que en las secciones densas).
+  const nextSoon = interlude != null && interlude.remaining_ms <= NEXT_SOON_MS;
+  // Clave de la línea actual: al cambiar, React monta un nodo nuevo y la
+  // animación de entrada (CSS .lyrics-current-enter) corre una vez.
+  const currentKey = interlude
+    ? `interlude-${model.next_lines[0]?.start_ms ?? 'end'}`
+    : `line-${model.current_line.start_ms ?? model.current_line.text}`;
 
   return (
     <div
@@ -152,24 +165,30 @@ export const Teleprompter = React.memo(function Teleprompter({
             </div>
 
             <div className="lyrics-current" style={{ fontSize: sizes.current }}>
-              <LineView
-                line={model.current_line}
-                mode={readingMode}
-                tier="current"
-                progress={model.current_line_progress}
-                wordIndex={model.current_word_index}
-                wordProgress={model.current_word_progress}
-                translationView={translationView}
-                melody={melody}
-                pitchActive={pitchActive}
-                concealed={recallHidden}
-                livePitch={livePitch}
-                pitchScore={pitchScore}
-              />
+              <div key={currentKey} className="lyrics-current-enter">
+                {interlude ? (
+                  <InterludeView progress={interlude.progress} />
+                ) : (
+                  <LineView
+                    line={model.current_line}
+                    mode={readingMode}
+                    tier="current"
+                    progress={model.current_line_progress}
+                    wordIndex={model.current_word_index}
+                    wordProgress={model.current_word_progress}
+                    translationView={translationView}
+                    melody={melody}
+                    pitchActive={pitchActive}
+                    concealed={recallHidden}
+                    livePitch={livePitch}
+                    pitchScore={pitchScore}
+                  />
+                )}
+              </div>
             </div>
 
             <div
-              className={`lyrics-adjacent${fastPace ? ' lyrics-next-fast' : ''}`}
+              className={`lyrics-adjacent${fastPace || nextSoon ? ' lyrics-next-fast' : ''}`}
               style={{ fontSize: sizes.nextAdjacent }}
             >
               {nextTiers.adjacent.map((line, i) => (

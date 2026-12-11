@@ -10,6 +10,7 @@ export const enTeleprompter = {
   'teleprompter.sideBySide.lyrics': 'Lyrics',
   'teleprompter.sideBySide.translation': 'Translation',
   'teleprompter.hiddenLyrics': 'Hidden lyrics',
+  'teleprompter.interlude': 'Instrumental: the next line is coming up',
   'teleprompter.translationLine': 'Translation: {text}',
   // Etiquetas cortas de estado en la cabecera de la pista (TrackHeader).
   'teleprompter.status.idle': 'Waiting',
@@ -24,6 +25,7 @@ export const esTeleprompter: { [K in keyof typeof enTeleprompter]: string } = {
   'teleprompter.sideBySide.lyrics': 'Letra',
   'teleprompter.sideBySide.translation': 'Traducción',
   'teleprompter.hiddenLyrics': 'Letra oculta',
+  'teleprompter.interlude': 'Instrumental: ya viene la próxima línea',
   'teleprompter.translationLine': 'Traducción: {text}',
   'teleprompter.status.idle': 'Esperando',
   'teleprompter.status.listening': 'Escuchando',
