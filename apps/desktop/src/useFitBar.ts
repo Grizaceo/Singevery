@@ -29,13 +29,28 @@ export function barLayout(neededSingleRow: number, available: number): { singleR
   return { singleRow: false, zoom: BAR_MIN_ZOOM };
 }
 
+/**
+ * Ancho que necesita la barra. Además de su propio desborde suma el de cada
+ * grupo: el grupo flexible (min-width: 0) se encoge por debajo de su contenido
+ * y este se sale de su caja SIN agrandar la barra — caso real: en una ventana
+ * chica los botones de micrófono y "No es esta" quedaban debajo del de
+ * práctica vocal y la barra creía que todo cabía.
+ */
+function neededWidth(el: HTMLElement): number {
+  let groupOverflow = 0;
+  for (const child of Array.from(el.children)) {
+    if (child instanceof HTMLElement) groupOverflow += Math.max(0, child.scrollWidth - child.clientWidth);
+  }
+  return el.scrollWidth + groupOverflow;
+}
+
 function fit(el: HTMLElement): void {
   // Medir como UNA fila sin zoom: con flex-wrap la barra envolvía en vez de
   // desbordar y nunca se compactaba (caso real a 330 px: los botones de
   // reconocimiento quedaban apilados en columna).
   el.classList.add('fit-single-row');
   el.style.zoom = '1';
-  const { singleRow, zoom } = barLayout(el.scrollWidth, el.clientWidth);
+  const { singleRow, zoom } = barLayout(neededWidth(el), el.clientWidth);
   el.classList.toggle('fit-single-row', singleRow);
   el.style.zoom = zoom === 1 ? '' : String(zoom);
 }
