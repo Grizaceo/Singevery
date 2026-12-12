@@ -790,6 +790,31 @@ export class StateStore {
     this.identity.noteAudioBoundary(kind, at);
   }
 
+  /** Margen antes de la duración conocida a partir del cual la canción se da por terminada. */
+  private static readonly SONG_END_MARGIN_MS = 15_000;
+  /** Sin duración conocida: tiempo tras el inicio de la última línea. */
+  private static readonly AFTER_LAST_LINE_MS = 5_000;
+
+  /**
+   * ¿La letra en pantalla ya terminó? Solo con letra sincronizada (la plana no
+   * tiene tiempos). Con duración conocida: dentro de los últimos 15 s o
+   * pasada; si no, 5 s después del inicio de la última línea. Ahí no queda
+   * nada que cantar y no tiene sentido exigir histéresis a la siguiente.
+   * Nunca antes de que empiece la última línea.
+   */
+  private isCurrentSongOver(at: number = Date.now()): boolean {
+    const lyrics = this.engine.getLyrics();
+    if (!lyrics || lyrics.synced === false || lyrics.lines.length === 0) return false;
+    const position = this.clock.getDisplayedPosition(at);
+    const lastStart = Math.max(...lyrics.lines.map((l) => l.start_ms));
+    // Nunca antes de la última línea: si se canta hasta el final, protegerla.
+    if (position < lastStart) return false;
+    if (this.trackDurationMs != null && this.trackDurationMs > 0) {
+      return position >= this.trackDurationMs - StateStore.SONG_END_MARGIN_MS;
+    }
+    return position >= lastStart + StateStore.AFTER_LAST_LINE_MS;
+  }
+
   /**
    * ¿Hay un cambio de canción a medio confirmar? El renderer lo consulta tras
    * cada corrección para encadenar el ciclo siguiente sin pausa: la histéresis
@@ -797,7 +822,9 @@ export class StateStore {
    * pantalla todo ese rato.
    */
   isChangeSuspected(): boolean {
-    return this.identity.isChangeSuspected();
+    // Con la letra ya terminada también conviene re-identificar sin pausa: lo
+    // que suene a continuación es, casi seguro, la canción siguiente.
+    return this.identity.isChangeSuspected() || this.isCurrentSongOver();
   }
 
   setRecognitionPhase(phase: RecognitionPhase): void {
@@ -961,7 +988,16 @@ export class StateStore {
     // independientes → cambio confirmado a la primera.
     const corroboratedByAudio =
       !corroboratedByOs && this.identity.boundaryCorroborates(now, this.trackTitle, this.trackArtist);
-    const corroborated = corroboratedByOs || corroboratedByAudio;
+    // Y si la letra en pantalla ya terminó no queda nada que proteger: el
+    // primer match de otra canción cambia ya. Caso real: el corte entre pistas
+    // se vio, pero Shazam respondió 429 durante ~40 s, el corte caducó (30 s)
+    // y la letra anterior quedó pegada hasta que el usuario la rechazó a mano.
+    const songOver =
+      !corroboratedByOs &&
+      !corroboratedByAudio &&
+      this.isCurrentSongOver(now) &&
+      !this.identity.osStillConfirmsCurrentTrack(this.trackTitle, this.trackArtist, now);
+    const corroborated = corroboratedByOs || corroboratedByAudio || songOver;
 
     // Histéresis compartida (mic + SMTC): un cambio de pista no se aplica al
     // primer indicio; una mis-identificación puntual no debe arrancar la letra.
@@ -1003,7 +1039,9 @@ export class StateStore {
       ? 'sistema'
       : corroboratedByAudio
         ? 'corte-de-audio'
-        : (this.identity.lastDecisionReason ?? 'histéresis');
+        : songOver
+          ? 'fin-de-canción'
+          : (this.identity.lastDecisionReason ?? 'histéresis');
     console.log(`[identidad] cambio a "${matchKey}" motivo=${motivo}`);
     await this.loadLyricsByMetadata(
       title,
