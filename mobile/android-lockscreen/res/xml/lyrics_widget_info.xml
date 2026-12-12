@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  widgetCategory: "home_screen|keyguard" pide que también aparezca en la pantalla
+  de bloqueo (Android 16 QPR+ en dispositivos que lo soporten). No se usa
+  updatePeriodMillis: la letra la empuja LyricsService cada línea.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="90dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="60dp"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_lyrics"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen|keyguard" />

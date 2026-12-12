@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Singevery Bloqueo</string>
+    <string name="channel_name">Letra en pantalla</string>
+    <string name="waiting">Esperando letra…</string>
+    <string name="stop">Detener</string>
+    <string name="start_demo">Iniciar demo de letra</string>
+    <string name="stop_lyrics">Detener letra</string>
+</resources>
