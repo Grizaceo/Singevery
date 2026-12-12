@@ -149,11 +149,11 @@ export function useRecognition(): RecognitionState {
         setLevel(lv);
         void window.api?.reportLevel(lv);
       },
-      onBoundary: (kind: BoundaryKind) => {
+      onBoundary: (kind: BoundaryKind, gapMs?: number) => {
         // El audio se cortó: avisar al main (le sirve como segunda señal para
         // confirmar el cambio sin esperar otra vuelta de histéresis) y
         // re-identificar sin agotar la pausa.
-        void window.api?.reportTrackBoundary(kind);
+        void window.api?.reportTrackBoundary(kind, gapMs);
         requestResync();
       },
     });

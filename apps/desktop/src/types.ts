@@ -462,7 +462,7 @@ export interface DesktopApi {
    * fingerprint y del reproductor del SO: el main la usa para confirmar un
    * cambio de canción sin gastar otro ciclo de histéresis.
    */
-  reportTrackBoundary: (kind: 'gap' | 'novelty') => Promise<{ ok: boolean }>;
+  reportTrackBoundary: (kind: 'gap' | 'novelty', gapMs?: number) => Promise<{ ok: boolean }>;
 
   // Loop de mejora: feedback del usuario sobre la precisión del
   // reconocimiento + estadísticas agregadas (matchlog.jsonl en userData/logs).
@@ -568,6 +568,16 @@ export interface DesktopApi {
   getSize: () => Promise<{ ok: boolean; width: number; height: number }>;
   getWindowBounds: () => Promise<{ ok: boolean; x: number; y: number; width: number; height: number }>;
   setWindowBounds: (bounds: { x: number; y: number; width: number; height: number }) => Promise<{ ok: boolean }>;
+  /**
+   * Redimensionado desde un borde/esquina ('n','s','e','w','ne','nw','se','sw').
+   * El main calcula los bounds desde los del inicio con el cursor real; las
+   * coordenadas del renderer solo se usan donde el main no ve el cursor (Wayland).
+   */
+  resizeBegin?: (edge: string, screenX: number, screenY: number) => Promise<{ ok: boolean }>;
+  resizeUpdate?: (screenX: number, screenY: number) => Promise<{ ok: boolean }>;
+  resizeEnd?: () => Promise<{ ok: boolean }>;
+  /** Rueda con la pestañita agarrada: escala la ventana (deltaY < 0 agranda). */
+  dragWheel?: (deltaY: number) => Promise<{ ok: boolean }>;
   getPosition: () => Promise<{ ok: boolean; x: number; y: number }>;
   setPosition: (x: number, y: number) => Promise<{ ok: boolean }>;
   /**

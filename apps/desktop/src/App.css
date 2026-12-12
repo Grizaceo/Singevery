@@ -113,6 +113,18 @@
   transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
 
+/* Margen invisible alrededor de la pestañita hasta el borde superior: un
+   clic que roce su contorno la agarra a ella y no a la zona de
+   redimensionar de arriba (ResizeFrame). */
+.widget-handle::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  bottom: -6px;
+  left: -10px;
+}
+
 .widget-handle:hover {
   opacity: 1;
   background: color-mix(in srgb, var(--handle-bg, #000000) 75%, transparent);

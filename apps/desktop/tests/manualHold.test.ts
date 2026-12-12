@@ -239,7 +239,10 @@ describe('StateStore — hold manual de sincronía', () => {
 
     const logs = log.mock.calls.flat().join('\n');
     expect(logs).toContain('[sync] hold: posible seek en el reproductor');
-    expect(logs).toContain('[manual] hold liberado (seek en el reproductor)');
+    // Con la letra ya terminada (fixture LONG), el rebobinado cae en la regla
+    // de repetición del PR (re-ancla sin cuarentena). Cualquiera de las dos
+    // vías libera el hold: lo que importa es que la letra vuelva.
+    expect(logs).toMatch(/\[manual\] hold liberado \((seek en el reproductor|repetición)\)/);
   });
 
   it('un ancla aislada que salta durante el hold no lo libera', async () => {

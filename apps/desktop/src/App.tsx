@@ -8,6 +8,7 @@ import { Pill } from './Pill';
 import { WidgetHandle } from './WidgetHandle';
 import { ResizeGrip } from './ResizeGrip';
 import { RESIZE_CORNERS } from './cornerResize';
+import { ResizeFrame } from './ResizeFrame';
 import { useReadingMode } from './useReadingMode';
 import { useTranslationView } from './useTranslationToggle';
 import { useAutoStart } from './useAutoStart';
@@ -62,6 +63,8 @@ function AppContent() {
   // Búsqueda manual de canción: se abre SOLO cuando el usuario la pide (no
   // reconoce bien la canción actual o quiere forzar una). Nunca visible por defecto.
   const [manualSearchOpen, setManualSearchOpen] = useState(false);
+  /** Abierto desde "No es esta": sin prellenar con la canción rechazada. */
+  const [manualSearchBlank, setManualSearchBlank] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(shouldShowBetaWelcome);
   const [recallHidden, setRecallHidden] = useState(false);
   const [collapsed, setCollapsed] = useState(() => !welcomeOpen);
@@ -530,6 +533,7 @@ function AppContent() {
         positionX={model.handle_position_x}
       />
       <SyncHoldBadge />
+      {!chromeHidden && <ResizeFrame api={window.api} />}
       <div className={`app-chrome${chromeHidden ? ' chrome-hidden' : ''}`}>
         {RESIZE_CORNERS.map((corner) => <ResizeGrip key={corner} api={window.api} corner={corner} />)}
         <ChromeTopBar
@@ -558,7 +562,10 @@ function AppContent() {
           onRecallHiddenChange={setRecallHidden}
           pitchMonitor={pitchMonitor}
           melodyRef={melodyRef}
-          onManualSearch={() => setManualSearchOpen(true)}
+          onManualSearch={(opts) => {
+            setManualSearchBlank(opts?.blank === true);
+            setManualSearchOpen(true);
+          }}
         />
       </div>
       {ipaGuideOpen && (
@@ -571,8 +578,8 @@ function AppContent() {
       {manualSearchOpen && (
         <ManualSearch
           onClose={() => setManualSearchOpen(false)}
-          initialTitle={model.track_title ?? undefined}
-          initialArtist={model.track_artist ?? undefined}
+          initialTitle={manualSearchBlank ? undefined : (model.track_title ?? undefined)}
+          initialArtist={manualSearchBlank ? undefined : (model.track_artist ?? undefined)}
         />
       )}
       <SettingsPanel

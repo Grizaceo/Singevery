@@ -54,6 +54,12 @@ const api = {
   close: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:close'),
   setSize: (width: number, height: number): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:setSize', width, height),
   getSize: (): Promise<{ ok: boolean; width: number; height: number }> => ipcRenderer.invoke('window:getSize'),
+  resizeBegin: (edge: string, screenX: number, screenY: number): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('window:resizeBegin', edge, screenX, screenY),
+  resizeUpdate: (screenX: number, screenY: number): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('window:resizeUpdate', screenX, screenY),
+  resizeEnd: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:resizeEnd'),
+  dragWheel: (deltaY: number): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:dragWheel', deltaY),
   getPosition: (): Promise<{ ok: boolean; x: number; y: number }> => ipcRenderer.invoke('window:getPosition'),
   setPosition: (x: number, y: number): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:setPosition', x, y),
   getWindowCapabilities: (): Promise<{ ok: boolean; managedDrag: boolean }> =>
@@ -107,8 +113,8 @@ const api = {
   stopRecognition: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('recognition:stop'),
 
   // Corte de pista visto por el monitor local de audio (sin red).
-  reportTrackBoundary: (kind: 'gap' | 'novelty'): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('recognition:boundary', kind),
+  reportTrackBoundary: (kind: 'gap' | 'novelty', gapMs?: number): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('recognition:boundary', kind, gapMs),
 
   // Loop de mejora: feedback del usuario sobre la precisión + estadísticas.
   logMatchFeedback: (correct: boolean): Promise<{ ok: boolean; resynced?: boolean; error?: string }> =>

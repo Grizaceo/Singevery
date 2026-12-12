@@ -61,6 +61,60 @@ export function adjustMatchPosition(
   };
 }
 
+// ============================================================================
+// Calibración aprendida de las correcciones manuales.
+//
+// Cuando el usuario mueve la letra a mano (◀/▶ o rueda) queda en hold y el
+// reconocedor sigue midiendo: cada ancla da error = medido − mostrado, y como
+// "mostrado" es lo que el usuario eligió, ese error es exactamente el sesgo
+// del anclaje en su equipo. Caso real (Windows + Shazam): en todas las
+// canciones el usuario adelantaba una línea y luego cada ancla medía
+// −2,4…−2,7 s. Si dos canciones seguidas coinciden, el sesgo es del equipo
+// (no de una letra mal sincronizada) y se pasa a la calibración global.
+// ============================================================================
+
+/** Mínimo de anclas en hold dentro de una misma canción para que cuente. */
+export const HOLD_LEARN_MIN_SAMPLES = 2;
+/** Dispersión máxima (máx − mín) de esas anclas: si varían más, es ruido. */
+export const HOLD_LEARN_MAX_SPREAD_MS = 1_000;
+/** Sesgos menores no valen la pena (los absorbe la corrección normal). */
+export const HOLD_LEARN_MIN_ABS_MS = 400;
+/** Sesgos mayores no son latencia: probablemente otra canción o un seek. */
+export const HOLD_LEARN_MAX_ABS_MS = 8_000;
+/** Dos canciones coinciden si sus sesgos difieren menos que esto. */
+export const HOLD_LEARN_AGREE_MS = 1_500;
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Sesgo de una canción a partir de los errores (medido − mostrado) vistos en
+ * hold. Devuelve el ajuste de calibración que lo anula (−mediana) o null si
+ * las muestras no son suficientes o consistentes. Pura.
+ */
+export function holdBiasFromErrors(errors: number[]): number | null {
+  const finite = errors.filter((e) => Number.isFinite(e));
+  if (finite.length < HOLD_LEARN_MIN_SAMPLES) return null;
+  if (Math.max(...finite) - Math.min(...finite) > HOLD_LEARN_MAX_SPREAD_MS) return null;
+  const m = median(finite);
+  if (Math.abs(m) < HOLD_LEARN_MIN_ABS_MS || Math.abs(m) > HOLD_LEARN_MAX_ABS_MS) return null;
+  return Math.round(-m);
+}
+
+/**
+ * ¿Dos sesgos de canciones distintas coinciden? Devuelve el ajuste a aplicar
+ * (su promedio) o null. Mismo signo y diferencia acotada. Pura.
+ */
+export function agreedCalibrationDelta(previous: number | null, current: number): number | null {
+  if (previous == null) return null;
+  if (Math.sign(previous) !== Math.sign(current)) return null;
+  if (Math.abs(previous - current) > HOLD_LEARN_AGREE_MS) return null;
+  return Math.round((previous + current) / 2);
+}
+
 /** Proyecta la posición anclada al momento actual (p. ej. tras fetch de letra). */
 export function projectAnchoredPosition(
   positionMs: number,

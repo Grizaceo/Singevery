@@ -337,6 +337,17 @@ export class SyncClock {
   }
 
   /**
+   * Suma `deltaMs` a la calibración global y la persiste sin mover la letra
+   * actual (actúa en los próximos anclajes). Lo usa el aprendizaje desde las
+   * correcciones manuales, al cerrar una canción.
+   */
+  shiftCalibration(deltaMs: number): void {
+    if (!deltaMs) return;
+    this.calibrationOffsetMs += deltaMs;
+    this.calibrationStore.set(this.calibrationOffsetMs);
+  }
+
+  /**
    * Mueve `deltaMs` desde los offsets por pista hacia la calibración global,
    * sin que la letra salte: la calibración solo actúa al anclar matches
    * futuros, así que la posición mostrada se re-ancla en su valor actual.

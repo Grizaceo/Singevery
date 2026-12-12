@@ -411,6 +411,18 @@ export class HyprlandWindow {
     return true;
   }
 
+  /**
+   * Tras reescalar la ventana durante un arrastre (rueda con la pestañita
+   * agarrada), el arrastre sigue desde la nueva posición: origen = esquina
+   * nueva, inicio = cursor actual. Sin esto el siguiente tick volvería a la
+   * posición vieja.
+   */
+  rebaseDrag(origin: { x: number; y: number }, cursor: { x: number; y: number }): void {
+    if (!this.drag) return;
+    this.drag.origin = { x: origin.x, y: origin.y };
+    this.drag.start = { x: cursor.x, y: cursor.y };
+  }
+
   /** Termina el arrastre. Devuelve true si la ventana llegó a moverse. */
   async endDrag(): Promise<boolean> {
     const drag = this.drag;

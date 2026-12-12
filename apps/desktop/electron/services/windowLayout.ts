@@ -44,6 +44,88 @@ export function resizeExpandedWindow(
   return true;
 }
 
+/** Borde o esquina desde el que se redimensiona el overlay. */
+/** 'move' = arrastre de la pestañita: mueve sin cambiar el tamaño. */
+export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'move';
+
+const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'move'];
+
+export function isResizeEdge(value: unknown): value is ResizeEdge {
+  return typeof value === 'string' && (RESIZE_EDGES as readonly string[]).includes(value);
+}
+
+/**
+ * Bounds nuevos al arrastrar `edge` un delta (dx, dy) desde `start`.
+ *
+ * Siempre parte de los bounds del INICIO del arrastre (nunca de los actuales):
+ * así no se acumula error entre eventos. En Windows con escalado (125 %, 150 %)
+ * getSize/setSize no son exactos y el método anterior (renderer: getSize +
+ * screenX) hacía que la ventana solo creciera. Los bordes izquierdo y superior
+ * mueven también el origen para que el borde opuesto quede fijo. Pura.
+ */
+export function resizeFromEdge(
+  start: Rect,
+  edge: ResizeEdge,
+  dx: number,
+  dy: number,
+  minWidth: number = EXPANDED_MIN_WIDTH,
+  minHeight: number = EXPANDED_MIN_HEIGHT,
+): Rect {
+  let { x, y, width, height } = start;
+  if (edge === 'move') {
+    // Tamaño fijo al del inicio: en Windows con escalado, setPosition
+    // redondea el tamaño hacia arriba y la ventana crecía en cada paso.
+    return { x: Math.round(x + dx), y: Math.round(y + dy), width, height };
+  }
+  if (edge.includes('e')) width = Math.max(minWidth, start.width + dx);
+  if (edge.includes('w')) {
+    width = Math.max(minWidth, start.width - dx);
+    x = start.x + start.width - width;
+  }
+  if (edge.includes('s')) height = Math.max(minHeight, start.height + dy);
+  if (edge.includes('n')) {
+    height = Math.max(minHeight, start.height - dy);
+    y = start.y + start.height - height;
+  }
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+}
+
+/** Cuánto escala un píxel de rueda (deltaY): una muesca (~100) ≈ 10 %. */
+export const WHEEL_SCALE_PER_PX = 0.001;
+
+/**
+ * Factor de escala por la rueda del mouse: hacia adelante (deltaY < 0)
+ * agranda, hacia atrás achica, proporcional a la cantidad de scroll. Acotado
+ * por evento para que un trackpad muy rápido no dé saltos enormes. Pura.
+ */
+export function wheelScaleFactor(deltaY: number): number {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 1;
+  return Math.min(1.5, Math.max(1 / 1.5, Math.exp(-deltaY * WHEEL_SCALE_PER_PX)));
+}
+
+/**
+ * Escala `rect` por `factor` manteniendo fija la columna `anchorX` (el cursor,
+ * que está sobre la pestañita) y el borde superior (la pestañita está a una
+ * distancia fija de él): así la pestañita no se escapa de debajo del cursor.
+ * Respeta mínimo de producto y máximo (p. ej. el área útil). Pura.
+ */
+export function scaleRectAround(
+  rect: Rect,
+  factor: number,
+  anchorX: number,
+  max: { width: number; height: number },
+  minWidth: number = EXPANDED_MIN_WIDTH,
+  minHeight: number = EXPANDED_MIN_HEIGHT,
+): Rect {
+  const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const width = Math.round(clamp(rect.width * factor, minWidth, max.width));
+  const height = Math.round(clamp(rect.height * factor, minHeight, max.height));
+  // Proporción real aplicada en X (puede diferir del factor por los límites).
+  const fx = rect.width > 0 ? width / rect.width : 1;
+  const x = Math.round(anchorX - (anchorX - rect.x) * fx);
+  return { x, y: rect.y, width, height };
+}
+
 /**
  * Calcula los bounds de la pill: centrada horizontalmente y pegada arriba del
  * área de trabajo (workArea) del display, con un margen superior.

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { DesktopApi } from './types';
 import { useT } from './i18n/useT';
+import { startWindowResize } from './windowResize';
 
 interface WidgetHandleProps {
   api: DesktopApi | undefined;
@@ -55,8 +56,8 @@ export function WidgetHandle({
 }: WidgetHandleProps) {
   const t = useT();
   const handleElRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef<number | null>(null);
-  const pendingRef = useRef<{ x: number; y: number } | null>(null);
+  const moveCancelRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => moveCancelRef.current?.(), []);
   const draggedRef = useRef(false);
   const isLinux = api?.platform === 'linux';
   // Linux + Hyprland: el main arrastra la ventana siguiendo al cursor, así el
@@ -74,14 +75,6 @@ export function WidgetHandle({
     };
   }, [api, isLinux]);
   const compositorDrag = isLinux && !managedDrag;
-
-  const flush = useCallback(() => {
-    frameRef.current = null;
-    const next = pendingRef.current;
-    if (next && api?.setPosition) {
-      void api.setPosition(next.x, next.y);
-    }
-  }, [api]);
 
   const onPointerDown = useCallback(
     async (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -112,55 +105,41 @@ export function WidgetHandle({
           });
         };
         for (const [t, type] of ends) t.addEventListener(type, onUp);
+        // Rueda durante el arrastre gestionado: escala la ventana (ver dragWheel).
+        const onWheel = (ev: WheelEvent): void => {
+          ev.preventDefault();
+          draggedRef.current = true;
+          void api.dragWheel?.(ev.deltaY);
+        };
+        window.addEventListener('wheel', onWheel, { passive: false });
+        const removeWheel = (): void => window.removeEventListener('wheel', onWheel);
+        for (const [t, type] of ends) t.addEventListener(type, removeWheel, { once: true });
         void api.beginWindowDrag();
         return;
       }
-      if (!api?.getPosition || !api?.setPosition) return;
+      if (e.button !== 0 || !api?.resizeBegin || !api.resizeUpdate || !api.resizeEnd) return;
       e.preventDefault();
       e.stopPropagation();
-
-      const start = await api.getPosition();
-      if (!start.ok) return;
-
       draggedRef.current = false;
-
-      const startX = e.screenX;
-      const startY = e.screenY;
-      const startPosX = start.x;
-      const startPosY = start.y;
-
-      const onMove = (ev: PointerEvent) => {
-        const dx = ev.screenX - startX;
-        const dy = ev.screenY - startY;
-        if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
+      // Windows/X11: el main mueve la ventana desde su posición inicial con el
+      // tamaño fijo (setPosition en Windows con escalado la agrandaba).
+      moveCancelRef.current?.();
+      // Con la pestañita agarrada, la rueda escala la ventana (dragWheel).
+      moveCancelRef.current = startWindowResize(
+        api,
+        'move',
+        e,
+        e.currentTarget,
+        window,
+        (dx, dy) => {
+          if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) draggedRef.current = true;
+        },
+        () => {
           draggedRef.current = true;
-        }
-        pendingRef.current = {
-          x: Math.round(startPosX + dx),
-          y: Math.round(startPosY + dy),
-        };
-        if (frameRef.current == null) {
-          frameRef.current = window.requestAnimationFrame(flush);
-        }
-      };
-
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        if (frameRef.current != null) {
-          window.cancelAnimationFrame(frameRef.current);
-          frameRef.current = null;
-        }
-        if (pendingRef.current && api.setPosition) {
-          void api.setPosition(pendingRef.current.x, pendingRef.current.y);
-          pendingRef.current = null;
-        }
-      };
-
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+        },
+      );
     },
-    [api, flush, compositorDrag, isLinux],
+    [api, compositorDrag, isLinux],
   );
 
   const onDoubleClick = useCallback(() => {

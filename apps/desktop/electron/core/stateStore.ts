@@ -22,6 +22,8 @@ import {
   normalizeTrackKey,
   repeatPeriodsMs,
   DRIFT_SNAP_MS,
+  holdBiasFromErrors,
+  agreedCalibrationDelta,
 } from './syncTiming';
 import type { RecognitionPhase } from './syncTiming';
 import { looksLikeSameTrack } from '../services/lyrics/normalizeQuery';
@@ -245,6 +247,10 @@ export class StateStore {
   private lastAutoSuggestion: { positionMs: number; at: number; source: string } | null = null;
   /** Una sugerencia más vieja que esto ya no representa dónde va la canción. */
   private static readonly HOLD_SUGGESTION_TTL_MS = 30_000;
+  /** Errores (medido − mostrado) de las anclas vistas en el hold actual. */
+  private holdErrors: number[] = [];
+  /** Sesgo de la última canción con hold, esperando a que otra lo confirme. */
+  private pendingHoldBias: number | null = null;
 
   private readonly displayStore: DisplayStore;
   private readonly translationStore: TranslationStore;
@@ -651,6 +657,8 @@ export class StateStore {
     // ≈ 0); cada ajuste manual corre lo esperado en sentido contrario.
     const expectedBefore = this.manualHold?.expectedAutoErrorMs ?? 0;
     this.manualHold = { since: at, reason, expectedAutoErrorMs: expectedBefore - movedMs };
+    // Cada nuevo ajuste cambia lo "mostrado": las mediciones anteriores ya no aplican.
+    this.holdErrors = [];
     // Las corroboraciones pendientes quedaron de la posición anterior: el
     // usuario ya movió la letra a mano, ya no aplican.
     this.pendingAnchor = null;
@@ -664,7 +672,34 @@ export class StateStore {
     const durS = ((at - this.manualHold.since) / 1000).toFixed(1);
     this.manualHold = null;
     this.lastAutoSuggestion = null;
+    // Letra importada: otra línea de tiempo, sus mediciones no dicen nada del equipo.
+    if (reason !== 'letra importada') this.learnFromHold();
+    this.holdErrors = [];
     console.log(`[manual] hold liberado (${reason}) tras ${durS} s`);
+  }
+
+  /**
+   * Si el usuario dejó la letra corregida a mano toda la canción y el
+   * reconocedor midió un sesgo consistente, lo recuerda; cuando una segunda
+   * canción confirma el mismo sesgo, lo pasa a la calibración global para
+   * que las próximas canciones ya empiecen sincronizadas (ver holdBiasFromErrors).
+   */
+  private learnFromHold(): void {
+    const bias = holdBiasFromErrors(this.holdErrors);
+    if (bias == null) return;
+    const delta = agreedCalibrationDelta(this.pendingHoldBias, bias);
+    if (delta == null) {
+      this.pendingHoldBias = bias;
+      console.log(`[sync] sesgo manual ${bias}ms en esta canción (falta confirmar con otra)`);
+      return;
+    }
+    this.pendingHoldBias = null;
+    const before = this.clock.getCalibrationOffsetMs();
+    this.clock.shiftCalibration(delta);
+    console.log(
+      `[sync] calibración aprendida de correcciones manuales: ${before} → ` +
+        `${this.clock.getCalibrationOffsetMs()}ms (Δ ${delta}ms)`,
+    );
   }
 
   /**
@@ -680,6 +715,7 @@ export class StateStore {
     const suggestion = this.lastAutoSuggestion;
     this.manualHold = null;
     this.lastAutoSuggestion = null;
+    this.holdErrors = [];
 
     let accion = 'ninguna';
     let errorMs = 0;
@@ -777,8 +813,55 @@ export class StateStore {
    * No dispara un resync por su cuenta a propósito: el renderer, que es quien
    * lo detectó, ya corta su pausa y re-identifica de inmediato.
    */
-  noteAudioBoundary(kind: AudioBoundaryKind, at: number = Date.now()): void {
-    this.identity.noteAudioBoundary(kind, at);
+  noteAudioBoundary(kind: AudioBoundaryKind, at: number = Date.now(), gapMs?: number): void {
+    this.identity.noteAudioBoundary(kind, at, gapMs);
+  }
+
+  /** Silencio a partir del cual un corte cuenta como fin de pista aunque falte canción. */
+  private static readonly LONG_GAP_MS = 1_500;
+  /** "Por terminar": dentro de los últimos 30 s de la duración conocida. */
+  private static readonly NEAR_END_MS = 30_000;
+
+  /**
+   * ¿La canción está por terminar? Con duración conocida: últimos 30 s; si no,
+   * desde que empezó la última línea. Un corte corto aquí sí es fin de pista.
+   */
+  private isNearSongEnd(at: number = Date.now()): boolean {
+    const lyrics = this.engine.getLyrics();
+    if (!lyrics || lyrics.lines.length === 0) return false;
+    const position = this.clock.getDisplayedPosition(at);
+    if (this.trackDurationMs != null && this.trackDurationMs > 0) {
+      return position >= this.trackDurationMs - StateStore.NEAR_END_MS;
+    }
+    if (lyrics.synced === false) return false;
+    return position >= Math.max(...lyrics.lines.map((l) => l.start_ms));
+  }
+
+  /** Un retroceso menor que esto con la canción terminada no se trata como repetición. */
+  private static readonly REPLAY_MIN_BACKWARD_MS = 20_000;
+  /** Margen antes de la duración conocida a partir del cual la canción se da por terminada. */
+  private static readonly SONG_END_MARGIN_MS = 15_000;
+  /** Sin duración conocida: tiempo tras el inicio de la última línea. */
+  private static readonly AFTER_LAST_LINE_MS = 5_000;
+
+  /**
+   * ¿La letra en pantalla ya terminó? Solo con letra sincronizada (la plana no
+   * tiene tiempos). Con duración conocida: dentro de los últimos 15 s o
+   * pasada; si no, 5 s después del inicio de la última línea. Ahí no queda
+   * nada que cantar y no tiene sentido exigir histéresis a la siguiente.
+   * Nunca antes de que empiece la última línea.
+   */
+  private isCurrentSongOver(at: number = Date.now()): boolean {
+    const lyrics = this.engine.getLyrics();
+    if (!lyrics || lyrics.synced === false || lyrics.lines.length === 0) return false;
+    const position = this.clock.getDisplayedPosition(at);
+    const lastStart = Math.max(...lyrics.lines.map((l) => l.start_ms));
+    // Nunca antes de la última línea: si se canta hasta el final, protegerla.
+    if (position < lastStart) return false;
+    if (this.trackDurationMs != null && this.trackDurationMs > 0) {
+      return position >= this.trackDurationMs - StateStore.SONG_END_MARGIN_MS;
+    }
+    return position >= lastStart + StateStore.AFTER_LAST_LINE_MS;
   }
 
   /**
@@ -788,7 +871,9 @@ export class StateStore {
    * pantalla todo ese rato.
    */
   isChangeSuspected(): boolean {
-    return this.identity.isChangeSuspected();
+    // Con la letra ya terminada también conviene re-identificar sin pausa: lo
+    // que suene a continuación es, casi seguro, la canción siguiente.
+    return this.identity.isChangeSuspected() || this.isCurrentSongOver();
   }
 
   setRecognitionPhase(phase: RecognitionPhase): void {
@@ -950,9 +1035,25 @@ export class StateStore {
     // accesible (parlante externo, micrófono): el monitor local oyó el hueco
     // de silencio entre pistas justo antes de este match. Dos señales
     // independientes → cambio confirmado a la primera.
+    // Un silencio corto (≥320 ms) también ocurre a mitad de canción (pausas
+    // musicales): solo vale como prueba de cambio si es largo o si la canción
+    // ya está por terminar. Caso real: un bache de 1 s a los 11 s de
+    // "Imagination" dejó pasar a la primera una mis-identificación.
+    const boundaryGap = this.identity.lastAudioBoundary?.gapMs;
     const corroboratedByAudio =
-      !corroboratedByOs && this.identity.boundaryCorroborates(now, this.trackTitle, this.trackArtist);
-    const corroborated = corroboratedByOs || corroboratedByAudio;
+      !corroboratedByOs &&
+      this.identity.boundaryCorroborates(now, this.trackTitle, this.trackArtist) &&
+      (boundaryGap == null || boundaryGap >= StateStore.LONG_GAP_MS || this.isNearSongEnd(now));
+    // Y si la letra en pantalla ya terminó no queda nada que proteger: el
+    // primer match de otra canción cambia ya. Caso real: el corte entre pistas
+    // se vio, pero Shazam respondió 429 durante ~40 s, el corte caducó (30 s)
+    // y la letra anterior quedó pegada hasta que el usuario la rechazó a mano.
+    const songOver =
+      !corroboratedByOs &&
+      !corroboratedByAudio &&
+      this.isCurrentSongOver(now) &&
+      !this.identity.osStillConfirmsCurrentTrack(this.trackTitle, this.trackArtist, now);
+    const corroborated = corroboratedByOs || corroboratedByAudio || songOver;
 
     // Histéresis compartida (mic + SMTC): un cambio de pista no se aplica al
     // primer indicio; una mis-identificación puntual no debe arrancar la letra.
@@ -994,7 +1095,9 @@ export class StateStore {
       ? 'sistema'
       : corroboratedByAudio
         ? 'corte-de-audio'
-        : (this.identity.lastDecisionReason ?? 'histéresis');
+        : songOver
+          ? 'fin-de-canción'
+          : (this.identity.lastDecisionReason ?? 'histéresis');
     console.log(`[identidad] cambio a "${matchKey}" motivo=${motivo}`);
     await this.loadLyricsByMetadata(
       title,
@@ -1163,6 +1266,25 @@ export class StateStore {
         `(mostrado=${Math.round(this.clock.getDisplayedPosition(now))}ms, medido=${Math.round(estimatedNow)}ms)`,
     );
 
+    // Repetición de la misma canción: la letra ya terminó y el reconocedor la
+    // ubica muy atrás. No es un estribillo repetido (eso pasa a mitad de
+    // canción): se re-ancla con el primer match, sin cuarentena y soltando el
+    // hold manual. Caso real: la cuarentena de 3 anclas nunca se completaba
+    // entre los 429 de Shazam y la letra quedaba pegada al final.
+    if (
+      decision.action === 'snap' &&
+      decision.errorMs < -StateStore.REPLAY_MIN_BACKWARD_MS &&
+      this.isCurrentSongOver(now)
+    ) {
+      this.releaseManualHold('repetición');
+      this.pendingAnchor = null;
+      this.lastAutoSuggestion = null;
+      console.log(
+        `[sync] la canción terminó y volvió a empezar → re-ancla en ${Math.round(estimatedNow)}ms`,
+      );
+      this.clock.reanchor(estimatedNow, now);
+      return;
+    }
     // Salto a verificar (seek): contra la letra mostrada, o en hold contra lo
     // que dejó elegido el usuario. null = no hay salto.
     let jumpErrorMs: number | null = decision.action === 'snap' ? decision.errorMs : null;
@@ -1185,6 +1307,7 @@ export class StateStore {
         // esperado sigue al medido para absorber la deriva lenta.
         this.manualHold.expectedAutoErrorMs = decision.errorMs;
         this.pendingAnchor = null;
+        this.holdErrors.push(decision.errorMs);
         console.log(`[sync] hold: error=${Math.round(decision.errorMs)}ms (no se aplica)`);
         return;
       }

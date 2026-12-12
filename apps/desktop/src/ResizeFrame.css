@@ -1,0 +1,51 @@
+/* Zonas de redimensionado en los bordes del overlay (ver ResizeFrame.tsx). */
+.resize-frame {
+  --resize-edge: 6px;
+  --resize-corner: 14px;
+  position: fixed;
+  inset: 0;
+  /* Debajo de la pestañita (1100): donde está ella, el clic es para moverla
+     o volverla intangible, nunca para redimensionar. Las barras (1000) no
+     llegan a los bordes (inset 8px), así que no tapan las zonas. */
+  z-index: 1050;
+  pointer-events: none;
+}
+
+.resize-zone {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.resize-zone-n,
+.resize-zone-s {
+  left: var(--resize-corner);
+  right: var(--resize-corner);
+  height: var(--resize-edge);
+  cursor: ns-resize;
+}
+.resize-zone-n { top: 0; }
+.resize-zone-s { bottom: 0; }
+
+.resize-zone-e,
+.resize-zone-w {
+  top: var(--resize-corner);
+  bottom: var(--resize-corner);
+  width: var(--resize-edge);
+  cursor: ew-resize;
+}
+.resize-zone-e { right: 0; }
+.resize-zone-w { left: 0; }
+
+.resize-zone-ne,
+.resize-zone-nw,
+.resize-zone-se,
+.resize-zone-sw {
+  width: var(--resize-corner);
+  height: var(--resize-corner);
+}
+.resize-zone-ne { top: 0; right: 0; cursor: nesw-resize; }
+.resize-zone-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.resize-zone-nw { top: 0; left: 0; cursor: nwse-resize; }
+.resize-zone-se { bottom: 0; right: 0; cursor: nwse-resize; }
