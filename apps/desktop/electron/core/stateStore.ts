@@ -22,6 +22,8 @@ import {
   normalizeTrackKey,
   repeatPeriodsMs,
   DRIFT_SNAP_MS,
+  holdBiasFromErrors,
+  agreedCalibrationDelta,
 } from './syncTiming';
 import type { RecognitionPhase } from './syncTiming';
 import { looksLikeSameTrack } from '../services/lyrics/normalizeQuery';
@@ -225,6 +227,10 @@ export class StateStore {
   private lastAutoSuggestion: { positionMs: number; at: number; source: string } | null = null;
   /** Una sugerencia más vieja que esto ya no representa dónde va la canción. */
   private static readonly HOLD_SUGGESTION_TTL_MS = 30_000;
+  /** Errores (medido − mostrado) de las anclas vistas en el hold actual. */
+  private holdErrors: number[] = [];
+  /** Sesgo de la última canción con hold, esperando a que otra lo confirme. */
+  private pendingHoldBias: number | null = null;
 
   private readonly displayStore: DisplayStore;
   private readonly translationStore: TranslationStore;
@@ -624,6 +630,8 @@ export class StateStore {
    */
   private activateManualHold(reason: 'seekLine' | 'nudge', at: number = Date.now()): void {
     this.manualHold = { since: at, reason };
+    // Cada nuevo ajuste cambia lo "mostrado": las mediciones anteriores ya no aplican.
+    this.holdErrors = [];
     // Las corroboraciones pendientes quedaron de la posición anterior: el
     // usuario ya movió la letra a mano, ya no aplican.
     this.pendingAnchor = null;
@@ -637,7 +645,34 @@ export class StateStore {
     const durS = ((at - this.manualHold.since) / 1000).toFixed(1);
     this.manualHold = null;
     this.lastAutoSuggestion = null;
+    // Letra importada: otra línea de tiempo, sus mediciones no dicen nada del equipo.
+    if (reason !== 'letra importada') this.learnFromHold();
+    this.holdErrors = [];
     console.log(`[manual] hold liberado (${reason}) tras ${durS} s`);
+  }
+
+  /**
+   * Si el usuario dejó la letra corregida a mano toda la canción y el
+   * reconocedor midió un sesgo consistente, lo recuerda; cuando una segunda
+   * canción confirma el mismo sesgo, lo pasa a la calibración global para
+   * que las próximas canciones ya empiecen sincronizadas (ver holdBiasFromErrors).
+   */
+  private learnFromHold(): void {
+    const bias = holdBiasFromErrors(this.holdErrors);
+    if (bias == null) return;
+    const delta = agreedCalibrationDelta(this.pendingHoldBias, bias);
+    if (delta == null) {
+      this.pendingHoldBias = bias;
+      console.log(`[sync] sesgo manual ${bias}ms en esta canción (falta confirmar con otra)`);
+      return;
+    }
+    this.pendingHoldBias = null;
+    const before = this.clock.getCalibrationOffsetMs();
+    this.clock.shiftCalibration(delta);
+    console.log(
+      `[sync] calibración aprendida de correcciones manuales: ${before} → ` +
+        `${this.clock.getCalibrationOffsetMs()}ms (Δ ${delta}ms)`,
+    );
   }
 
   /**
@@ -653,6 +688,7 @@ export class StateStore {
     const suggestion = this.lastAutoSuggestion;
     this.manualHold = null;
     this.lastAutoSuggestion = null;
+    this.holdErrors = [];
 
     let accion = 'ninguna';
     let errorMs = 0;
@@ -1145,6 +1181,7 @@ export class StateStore {
         at: now,
         source: match.track.provider,
       };
+      this.holdErrors.push(decision.errorMs);
       console.log(`[sync] hold: error=${Math.round(decision.errorMs)}ms (no se aplica)`);
       return;
     }
