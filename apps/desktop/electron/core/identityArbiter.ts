@@ -124,7 +124,7 @@ export class IdentityArbiter {
    * señales independientes y el cambio se aplica sin gastar el segundo ciclo
    * de histéresis (~20 s de letra vieja en pantalla).
    */
-  private lastAudioBoundary_: { kind: AudioBoundaryKind; at: number } | null = null;
+  private lastAudioBoundary_: { kind: AudioBoundaryKind; at: number; gapMs?: number } | null = null;
   /** Pasado este lapso, el corte ya no explica el match que llega. Cubre con
    *  holgura grabar (6 s) + identificar, incluso con un reintento por medio. */
   private static readonly BOUNDARY_CORROBORATION_TTL_MS = 30_000;
@@ -205,10 +205,10 @@ export class IdentityArbiter {
     this.lastUnmatchedExternal_ = v;
   }
 
-  get lastAudioBoundary(): { kind: AudioBoundaryKind; at: number } | null {
+  get lastAudioBoundary(): { kind: AudioBoundaryKind; at: number; gapMs?: number } | null {
     return this.lastAudioBoundary_;
   }
-  set lastAudioBoundary(v: { kind: AudioBoundaryKind; at: number } | null) {
+  set lastAudioBoundary(v: { kind: AudioBoundaryKind; at: number; gapMs?: number } | null) {
     this.lastAudioBoundary_ = v;
   }
 
@@ -253,8 +253,8 @@ export class IdentityArbiter {
    * NO se toca aquí. Quien decide sigue siendo el fingerprint; el corte es la
    * evidencia que le permite confirmar el cambio a la primera.
    */
-  noteAudioBoundary(kind: AudioBoundaryKind, at: number = Date.now()): void {
-    this.lastAudioBoundary_ = { kind, at };
+  noteAudioBoundary(kind: AudioBoundaryKind, at: number = Date.now(), gapMs?: number): void {
+    this.lastAudioBoundary_ = { kind, at, gapMs };
   }
 
   /**

@@ -110,8 +110,8 @@ const api = {
   stopRecognition: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('recognition:stop'),
 
   // Corte de pista visto por el monitor local de audio (sin red).
-  reportTrackBoundary: (kind: 'gap' | 'novelty'): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('recognition:boundary', kind),
+  reportTrackBoundary: (kind: 'gap' | 'novelty', gapMs?: number): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('recognition:boundary', kind, gapMs),
 
   // Loop de mejora: feedback del usuario sobre la precisión + estadísticas.
   logMatchFeedback: (correct: boolean): Promise<{ ok: boolean; resynced?: boolean; error?: string }> =>

@@ -36,7 +36,8 @@ export interface AudioMonitorOptions {
   /** Nivel de pico del frame (0..1), a ~20 Hz. */
   onLevel?: (level: number) => void;
   /** Corte de pista detectado localmente. */
-  onBoundary?: (kind: BoundaryKind) => void;
+  /** `gapMs`: duración del silencio (solo en 'gap'). */
+  onBoundary?: (kind: BoundaryKind, gapMs?: number) => void;
   intervalMs?: number;
   config?: TrackChangeConfig;
 }
@@ -91,7 +92,7 @@ export class AudioMonitor {
   private detector: TrackChangeState = createTrackChangeState();
   private readonly config?: TrackChangeConfig;
   private readonly onLevel?: (level: number) => void;
-  private readonly onBoundary?: (kind: BoundaryKind) => void;
+  private readonly onBoundary?: (kind: BoundaryKind, gapMs?: number) => void;
 
   constructor(stream: MediaStream, options: AudioMonitorOptions = {}) {
     this.onLevel = options.onLevel;
@@ -172,13 +173,13 @@ export class AudioMonitor {
 
     this.onLevel?.(peak);
 
-    const { state, boundary } = feedTrackChangeFrame(
+    const { state, boundary, gapMs } = feedTrackChangeFrame(
       this.detector,
       { at: Date.now(), level: peak, bands },
       this.config,
     );
     this.detector = state;
-    if (boundary) this.onBoundary?.(boundary);
+    if (boundary) this.onBoundary?.(boundary, gapMs);
   }
 
   close(): void {

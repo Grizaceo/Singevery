@@ -60,6 +60,8 @@ function AppContent() {
   // Búsqueda manual de canción: se abre SOLO cuando el usuario la pide (no
   // reconoce bien la canción actual o quiere forzar una). Nunca visible por defecto.
   const [manualSearchOpen, setManualSearchOpen] = useState(false);
+  /** Abierto desde "No es esta": sin prellenar con la canción rechazada. */
+  const [manualSearchBlank, setManualSearchBlank] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(shouldShowBetaWelcome);
   const [recallHidden, setRecallHidden] = useState(false);
   const [collapsed, setCollapsed] = useState(() => !welcomeOpen);
@@ -495,7 +497,10 @@ function AppContent() {
           onRecallHiddenChange={setRecallHidden}
           pitchMonitor={pitchMonitor}
           melodyRef={melodyRef}
-          onManualSearch={() => setManualSearchOpen(true)}
+          onManualSearch={(opts) => {
+            setManualSearchBlank(opts?.blank === true);
+            setManualSearchOpen(true);
+          }}
         />
       </div>
       {ipaGuideOpen && (
@@ -508,8 +513,8 @@ function AppContent() {
       {manualSearchOpen && (
         <ManualSearch
           onClose={() => setManualSearchOpen(false)}
-          initialTitle={model.track_title ?? undefined}
-          initialArtist={model.track_artist ?? undefined}
+          initialTitle={manualSearchBlank ? undefined : (model.track_title ?? undefined)}
+          initialArtist={manualSearchBlank ? undefined : (model.track_artist ?? undefined)}
         />
       )}
       <SettingsPanel

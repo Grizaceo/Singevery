@@ -25,7 +25,7 @@ interface ChromeBottomBarProps {
   /** Referencia melódica de la canción actual. */
   melodyRef: ReturnType<typeof useMelodyReference>;
   /** Abre la búsqueda manual de canción (contextual, nunca en el menú por defecto). */
-  onManualSearch: () => void;
+  onManualSearch: (opts?: { blank?: boolean }) => void;
 }
 
 export function ChromeBottomBar({

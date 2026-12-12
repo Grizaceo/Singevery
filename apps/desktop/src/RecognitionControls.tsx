@@ -24,7 +24,8 @@ interface RecognitionControlsProps {
   /** Hay canción en pantalla (model.status === 'DISPLAYING'). */
   hasTrack: boolean;
   /** Abre la búsqueda manual de canción. */
-  onManualSearch: () => void;
+  /** `blank`: sin prellenar (tras "No es esta" la canción actual es la equivocada). */
+  onManualSearch: (opts?: { blank?: boolean }) => void;
   /** Aviso de infraestructura del reconocedor (p. ej. token de AudD inválido). */
   recognitionWarning?: 'audd_invalid_token' | null;
 }
@@ -53,8 +54,10 @@ export function RecognitionControls({ recognition, hasTrack, onManualSearch, rec
   const handleWrongTrack = (): void => {
     // Feedback wrong → el main fuerza re-identificación (matchlog).
     void window.api?.logMatchFeedback(false);
-    // Y abre la búsqueda manual para corregir al tiro.
-    onManualSearch();
+    // Y abre la búsqueda manual VACÍA: prellenada con la canción rechazada,
+    // un Enter la volvía a cargar (caso real: Zenzenzense rechazada dos veces
+    // y recargada las dos).
+    onManualSearch({ blank: true });
   };
 
   return (
@@ -91,7 +94,7 @@ export function RecognitionControls({ recognition, hasTrack, onManualSearch, rec
         <button
           type="button"
           className="chrome-button search-link"
-          onClick={onManualSearch}
+          onClick={() => onManualSearch()}
           title={t('reading.rec.searchTitle')}
           aria-label={t('reading.search.title')}
         >

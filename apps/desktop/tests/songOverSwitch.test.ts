@@ -106,4 +106,25 @@ describe('StateStore — cambio inmediato con la canción terminada', () => {
     await state.applyMatch(match('Old Song', 1_000));
     expect(state.getDisplayedPosition(1_000)).toBeGreaterThan(140_000);
   });
+
+  it('un silencio corto a mitad de canción no se salta la histéresis', async () => {
+    const { state } = makeState();
+    await state.loadLyricsByMetadata('Old Song', 'Artist', 50_000, 0);
+    state.noteAudioBoundary('gap', 0, 900); // bache de 0,9 s: pausa musical
+    expect(await state.applyMatch(match('New Song', 0))).toBe(false);
+  });
+
+  it('un silencio largo a mitad de canción sí confirma el cambio a la primera', async () => {
+    const { state } = makeState();
+    await state.loadLyricsByMetadata('Old Song', 'Artist', 50_000, 0);
+    state.noteAudioBoundary('gap', 0, 2_000);
+    expect(await state.applyMatch(match('New Song', 0))).toBe(true);
+  });
+
+  it('un silencio corto con la canción por terminar sí confirma el cambio', async () => {
+    const { state } = makeState();
+    await state.loadLyricsByMetadata('Old Song', 'Artist', 200_500, 0);
+    state.noteAudioBoundary('gap', 0, 400);
+    expect(await state.applyMatch(match('New Song', 0))).toBe(true);
+  });
 });

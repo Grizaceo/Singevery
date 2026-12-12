@@ -182,13 +182,14 @@ export function feedTrackChangeFrame(
   state: TrackChangeState,
   frame: AudioFrame,
   config: TrackChangeConfig = DEFAULT_TRACK_CHANGE_CONFIG,
-): { state: TrackChangeState; boundary: BoundaryKind | null } {
+): { state: TrackChangeState; boundary: BoundaryKind | null; gapMs?: number } {
   const dt = state.lastFrameAt == null ? 0 : Math.max(0, frame.at - state.lastFrameAt);
   const next: TrackChangeState = { ...state, lastFrameAt: frame.at };
   const refractory = frame.at - state.lastBoundaryAt < config.refractoryMs;
 
   // ---- Hueco de silencio ---------------------------------------------------
   let boundary: BoundaryKind | null = null;
+  let gapMs: number | undefined;
   if (frame.level < config.silenceLevel) {
     if (next.silentSince == null) next.silentSince = frame.at;
   } else if (frame.level >= config.resumeLevel) {
@@ -196,6 +197,7 @@ export function feedTrackChangeFrame(
     next.silentSince = null;
     if (silentSince != null && frame.at - silentSince >= config.gapMinMs && !refractory) {
       boundary = 'gap';
+      gapMs = frame.at - silentSince;
     }
   }
   // Entre silenceLevel y resumeLevel: zona muerta, no se toca `silentSince`.
@@ -216,7 +218,7 @@ export function feedTrackChangeFrame(
     next.voicedMs = 0;
     next.noveltySince = null;
     next.lastBoundaryAt = frame.at;
-    return { state: next, boundary };
+    return { state: next, boundary, gapMs };
   }
 
   // ---- Novedad espectral sostenida ----------------------------------------

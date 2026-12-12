@@ -786,8 +786,28 @@ export class StateStore {
    * No dispara un resync por su cuenta a propósito: el renderer, que es quien
    * lo detectó, ya corta su pausa y re-identifica de inmediato.
    */
-  noteAudioBoundary(kind: AudioBoundaryKind, at: number = Date.now()): void {
-    this.identity.noteAudioBoundary(kind, at);
+  noteAudioBoundary(kind: AudioBoundaryKind, at: number = Date.now(), gapMs?: number): void {
+    this.identity.noteAudioBoundary(kind, at, gapMs);
+  }
+
+  /** Silencio a partir del cual un corte cuenta como fin de pista aunque falte canción. */
+  private static readonly LONG_GAP_MS = 1_500;
+  /** "Por terminar": dentro de los últimos 30 s de la duración conocida. */
+  private static readonly NEAR_END_MS = 30_000;
+
+  /**
+   * ¿La canción está por terminar? Con duración conocida: últimos 30 s; si no,
+   * desde que empezó la última línea. Un corte corto aquí sí es fin de pista.
+   */
+  private isNearSongEnd(at: number = Date.now()): boolean {
+    const lyrics = this.engine.getLyrics();
+    if (!lyrics || lyrics.lines.length === 0) return false;
+    const position = this.clock.getDisplayedPosition(at);
+    if (this.trackDurationMs != null && this.trackDurationMs > 0) {
+      return position >= this.trackDurationMs - StateStore.NEAR_END_MS;
+    }
+    if (lyrics.synced === false) return false;
+    return position >= Math.max(...lyrics.lines.map((l) => l.start_ms));
   }
 
   /** Un retroceso menor que esto con la canción terminada no se trata como repetición. */
@@ -988,8 +1008,15 @@ export class StateStore {
     // accesible (parlante externo, micrófono): el monitor local oyó el hueco
     // de silencio entre pistas justo antes de este match. Dos señales
     // independientes → cambio confirmado a la primera.
+    // Un silencio corto (≥320 ms) también ocurre a mitad de canción (pausas
+    // musicales): solo vale como prueba de cambio si es largo o si la canción
+    // ya está por terminar. Caso real: un bache de 1 s a los 11 s de
+    // "Imagination" dejó pasar a la primera una mis-identificación.
+    const boundaryGap = this.identity.lastAudioBoundary?.gapMs;
     const corroboratedByAudio =
-      !corroboratedByOs && this.identity.boundaryCorroborates(now, this.trackTitle, this.trackArtist);
+      !corroboratedByOs &&
+      this.identity.boundaryCorroborates(now, this.trackTitle, this.trackArtist) &&
+      (boundaryGap == null || boundaryGap >= StateStore.LONG_GAP_MS || this.isNearSongEnd(now));
     // Y si la letra en pantalla ya terminó no queda nada que proteger: el
     // primer match de otra canción cambia ya. Caso real: el corte entre pistas
     // se vio, pero Shazam respondió 429 durante ~40 s, el corte caducó (30 s)

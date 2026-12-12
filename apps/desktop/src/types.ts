@@ -441,7 +441,7 @@ export interface DesktopApi {
    * fingerprint y del reproductor del SO: el main la usa para confirmar un
    * cambio de canción sin gastar otro ciclo de histéresis.
    */
-  reportTrackBoundary: (kind: 'gap' | 'novelty') => Promise<{ ok: boolean }>;
+  reportTrackBoundary: (kind: 'gap' | 'novelty', gapMs?: number) => Promise<{ ok: boolean }>;
 
   // Loop de mejora: feedback del usuario sobre la precisión del
   // reconocimiento + estadísticas agregadas (matchlog.jsonl en userData/logs).

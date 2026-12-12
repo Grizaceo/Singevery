@@ -1368,10 +1368,11 @@ function registerIpcHandlers(): void {
   // confirmar un cambio de canción sin gastar otro ciclo de histéresis.
   ipcMain.handle(
     'recognition:boundary',
-    (event, kind: 'gap' | 'novelty'): { ok: boolean } => {
+    (event, kind: 'gap' | 'novelty', gapMs?: number): { ok: boolean } => {
       if (!isTrustedSender(event)) return { ok: false };
       if (kind !== 'gap' && kind !== 'novelty') return { ok: false };
-      stateStore?.noteAudioBoundary(kind);
+      const gap = typeof gapMs === 'number' && Number.isFinite(gapMs) && gapMs >= 0 ? gapMs : undefined;
+      stateStore?.noteAudioBoundary(kind, Date.now(), gap);
       return { ok: true };
     },
   );
