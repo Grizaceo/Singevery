@@ -328,6 +328,7 @@ function createWindow(): BrowserWindow {
   // hoy). No ayuda con pantalla completa exclusiva, donde el juego se adueña
   // del display y ninguna ventana puede dibujarse encima.
   if (overlay) win.setAlwaysOnTop(true, 'screen-saver');
+  appliedSize = { width: initialBounds.width, height: initialBounds.height };
 
   const showFallback = setTimeout(() => {
     if (!win.isDestroyed() && !win.isVisible()) {
@@ -460,6 +461,7 @@ async function workAreaFor(rect: Rect): Promise<Rect> {
 async function applyBounds(rect: Rect): Promise<void> {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.setBounds(rect);
+  appliedSize = { width: rect.width, height: rect.height };
   if (!hyprland) return;
   targetBounds = rect;
   if (windowMapped) await hyprland.placeAfterResize(rect);
@@ -518,8 +520,31 @@ interface ResizeSession {
   /** screenX/screenY del renderer al empezar y en el último paso (fallback en Wayland). */
   rendererStart: { x: number; y: number };
   rendererLast: { x: number; y: number };
+  /** Bounds que tiene la ventana: los del inicio y luego los últimos aplicados. */
+  lastApplied: Rect;
 }
 let resizeSession: ResizeSession | null = null;
+
+/**
+ * Último tamaño que la app fijó a la ventana. En Windows con escalado,
+ * getBounds() devuelve el tamaño redondeado hacia arriba (1–2 px más) y
+ * re-aplicarlo agrandaba la ventana en cada clic rápido de la pestañita.
+ * Si lo leído está a ≤2 px de lo fijado, se usa lo fijado.
+ */
+let appliedSize: { width: number; height: number } | null = null;
+const SIZE_ROUNDING_SLACK_PX = 2;
+
+function withStableSize(b: Rect): Rect {
+  const a = appliedSize;
+  if (
+    a &&
+    Math.abs(b.width - a.width) <= SIZE_ROUNDING_SLACK_PX &&
+    Math.abs(b.height - a.height) <= SIZE_ROUNDING_SLACK_PX
+  ) {
+    return { ...b, width: a.width, height: a.height };
+  }
+  return b;
+}
 
 /** Desplazamiento del cursor desde el inicio de la sesión. */
 function resizeSessionDelta(s: ResizeSession): { dx: number; dy: number } {
@@ -543,10 +568,22 @@ async function applyResizeSessionRect(s: ResizeSession, target: Rect): Promise<v
     );
     rect = { ...rect, x: rect.x + off.dx, y: rect.y + off.dy };
   }
+  // Sin cambios respecto del inicio (clic sin arrastrar, o el borde topado en
+  // el mínimo): no tocar la ventana. Re-aplicar los mismos bounds en Windows
+  // con escalado la agrandaba un poco cada vez.
+  if (
+    rect.x === s.lastApplied.x &&
+    rect.y === s.lastApplied.y &&
+    rect.width === s.lastApplied.width &&
+    rect.height === s.lastApplied.height
+  ) {
+    return;
+  }
   // Linux con resizable:false fija mínimo = máximo al tamaño actual: bajarlo
   // antes de cada cambio (ver resizeExpandedWindow).
   mainWindow.setMinimumSize(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT);
   await applyBounds(rect);
+  s.lastApplied = rect;
 }
 
 /** El main conoce el cursor global en Windows, macOS y X11, no en Wayland. */
@@ -760,7 +797,11 @@ function registerIpcHandlers(): void {
     (_event, width: number, height: number): { ok: boolean } => {
       if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
       const ok = resizeExpandedWindow(mainWindow, width, height);
-      if (ok) scheduleHandleCheckAfterResize();
+      if (ok) {
+        const [w, h] = mainWindow.getSize();
+        appliedSize = { width: w, height: h };
+        scheduleHandleCheckAfterResize();
+      }
       return { ok };
     },
   );
@@ -777,7 +818,7 @@ function registerIpcHandlers(): void {
       if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed() || !isResizeEdge(edge)) {
         return { ok: false };
       }
-      const start = await currentBounds();
+      const start = withStableSize(await currentBounds());
       if (start.width <= 0 || start.height <= 0) return { ok: false };
       resizeSession = {
         edge,
@@ -785,6 +826,7 @@ function registerIpcHandlers(): void {
         cursor: nativeCursorAvailable() ? screen.getCursorScreenPoint() : null,
         rendererStart: { x: Number(screenX) || 0, y: Number(screenY) || 0 },
         rendererLast: { x: Number(screenX) || 0, y: Number(screenY) || 0 },
+        lastApplied: start,
       };
       return { ok: true };
     },
@@ -857,7 +899,7 @@ function registerIpcHandlers(): void {
         else {
           // Límite duro durante el arrastre del renderer (Windows/X11): la
           // ventana no puede ir a un sitio donde la pestañita deje de verse.
-          const { width: w, height: h } = mainWindow.getBounds();
+          const { width: w, height: h } = withStableSize(mainWindow.getBounds());
           const target = { x: Math.round(x), y: Math.round(y), width: w, height: h };
           const { dx, dy } = handleVisibilityOffset(
             target,
