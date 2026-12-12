@@ -545,6 +545,14 @@ export interface DesktopApi {
   close: () => Promise<{ ok: boolean }>;
   setSize: (width: number, height: number) => Promise<{ ok: boolean }>;
   getSize: () => Promise<{ ok: boolean; width: number; height: number }>;
+  /**
+   * Redimensionado desde un borde/esquina ('n','s','e','w','ne','nw','se','sw').
+   * El main calcula los bounds desde los del inicio con el cursor real; las
+   * coordenadas del renderer solo se usan donde el main no ve el cursor (Wayland).
+   */
+  resizeBegin?: (edge: string, screenX: number, screenY: number) => Promise<{ ok: boolean }>;
+  resizeUpdate?: (screenX: number, screenY: number) => Promise<{ ok: boolean }>;
+  resizeEnd?: () => Promise<{ ok: boolean }>;
   getPosition: () => Promise<{ ok: boolean; x: number; y: number }>;
   setPosition: (x: number, y: number) => Promise<{ ok: boolean }>;
   /**

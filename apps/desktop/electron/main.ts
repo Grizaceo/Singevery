@@ -57,6 +57,11 @@ import {
   PILL_WIDTH,
   PILL_HEIGHT,
   resizeExpandedWindow,
+  resizeFromEdge,
+  isResizeEdge,
+  EXPANDED_MIN_WIDTH,
+  EXPANDED_MIN_HEIGHT,
+  type ResizeEdge,
   defaultHandleRect,
   handleVisibilityOffset,
   type Rect,
@@ -502,6 +507,21 @@ async function ensureHandleVisible(reason: string): Promise<void> {
   }
 }
 
+/** Arrastre de redimensionado en curso (bordes/esquinas del overlay). */
+let resizeSession: {
+  edge: ResizeEdge;
+  start: Rect;
+  /** Cursor global al empezar; null donde el main no lo conoce (Wayland). */
+  cursor: { x: number; y: number } | null;
+  /** screenX/screenY del renderer al empezar (fallback en Wayland). */
+  rendererStart: { x: number; y: number };
+} | null = null;
+
+/** El main conoce el cursor global en Windows, macOS y X11, no en Wayland. */
+function nativeCursorAvailable(): boolean {
+  return !(process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland');
+}
+
 /** Tras una ráfaga de setSize (arrastre del agarre), verificar una sola vez. */
 let resizeSettleTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleHandleCheckAfterResize(): void {
@@ -713,6 +733,75 @@ function registerIpcHandlers(): void {
     },
   );
 
+  // Redimensionado desde cualquier borde/esquina. El main guarda los bounds y
+  // el cursor del inicio y calcula cada paso a partir de ellos con la posición
+  // real del cursor (screen.getCursorScreenPoint), sin depender de getSize ni
+  // de e.screenX del renderer: en Windows con escalado esos valores no cuadran
+  // y la ventana solo crecía. En Wayland el main no conoce el cursor global:
+  // ahí se usan las coordenadas que manda el renderer.
+  ipcMain.handle(
+    'window:resizeBegin',
+    async (event, edge: unknown, screenX: number, screenY: number): Promise<{ ok: boolean }> => {
+      if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed() || !isResizeEdge(edge)) {
+        return { ok: false };
+      }
+      const start = await currentBounds();
+      if (start.width <= 0 || start.height <= 0) return { ok: false };
+      resizeSession = {
+        edge,
+        start,
+        cursor: nativeCursorAvailable() ? screen.getCursorScreenPoint() : null,
+        rendererStart: { x: Number(screenX) || 0, y: Number(screenY) || 0 },
+      };
+      return { ok: true };
+    },
+  );
+
+  ipcMain.handle(
+    'window:resizeUpdate',
+    async (event, screenX: number, screenY: number): Promise<{ ok: boolean }> => {
+      const s = resizeSession;
+      if (!isTrustedSender(event) || !s || !mainWindow || mainWindow.isDestroyed()) return { ok: false };
+      let dx: number;
+      let dy: number;
+      if (s.cursor) {
+        const p = screen.getCursorScreenPoint();
+        dx = p.x - s.cursor.x;
+        dy = p.y - s.cursor.y;
+      } else {
+        if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return { ok: false };
+        dx = screenX - s.rendererStart.x;
+        dy = screenY - s.rendererStart.y;
+      }
+      let rect = resizeFromEdge(s.start, s.edge, dx, dy);
+      if (s.edge === 'move' && !hyprland) {
+        // Límite duro: la pestañita nunca puede quedar fuera de la pantalla.
+        const off = handleVisibilityOffset(
+          rect,
+          handleRect ?? defaultHandleRect(rect.width),
+          screen.getAllDisplays().map((d) => d.workArea),
+        );
+        rect = { ...rect, x: rect.x + off.dx, y: rect.y + off.dy };
+      }
+      // Linux con resizable:false fija mínimo = máximo al tamaño actual: bajarlo
+      // antes de cada cambio (ver resizeExpandedWindow).
+      mainWindow.setMinimumSize(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT);
+      await applyBounds(rect);
+      return { ok: true };
+    },
+  );
+
+  ipcMain.handle('window:resizeEnd', (event): { ok: boolean } => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const had = resizeSession != null;
+    resizeSession = null;
+    if (had && mainWindow && !mainWindow.isDestroyed()) {
+      scheduleBoundsSave(mainWindow);
+      scheduleHandleCheckAfterResize();
+    }
+    return { ok: true };
+  });
+
   ipcMain.handle('window:getSize', (): { ok: boolean; width: number; height: number } => {
     if (mainWindow) {
       const [width, height] = mainWindow.getSize();
@@ -744,7 +833,9 @@ function registerIpcHandlers(): void {
             handleRect ?? defaultHandleRect(w),
             screen.getAllDisplays().map((d) => d.workArea),
           );
-          mainWindow.setPosition(target.x + dx, target.y + dy);
+          // setBounds con el tamaño explícito: setPosition en Windows con
+          // escalado agranda la ventana un poco en cada llamada.
+          mainWindow.setBounds({ ...target, x: target.x + dx, y: target.y + dy });
         }
       }
       return { ok: true };

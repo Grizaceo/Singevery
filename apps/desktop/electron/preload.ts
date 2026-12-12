@@ -51,6 +51,11 @@ const api = {
   close: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:close'),
   setSize: (width: number, height: number): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:setSize', width, height),
   getSize: (): Promise<{ ok: boolean; width: number; height: number }> => ipcRenderer.invoke('window:getSize'),
+  resizeBegin: (edge: string, screenX: number, screenY: number): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('window:resizeBegin', edge, screenX, screenY),
+  resizeUpdate: (screenX: number, screenY: number): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('window:resizeUpdate', screenX, screenY),
+  resizeEnd: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:resizeEnd'),
   getPosition: (): Promise<{ ok: boolean; x: number; y: number }> => ipcRenderer.invoke('window:getPosition'),
   setPosition: (x: number, y: number): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:setPosition', x, y),
   getWindowCapabilities: (): Promise<{ ok: boolean; managedDrag: boolean }> =>

@@ -6,6 +6,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { BetaWelcome } from './BetaWelcome';
 import { Pill } from './Pill';
 import { WidgetHandle } from './WidgetHandle';
+import { ResizeFrame } from './ResizeFrame';
 import { useReadingMode } from './useReadingMode';
 import { useTranslationView } from './useTranslationToggle';
 import { useAutoStart } from './useAutoStart';
@@ -466,6 +467,7 @@ function AppContent() {
         positionX={model.handle_position_x}
       />
       <SyncHoldBadge />
+      {!chromeHidden && <ResizeFrame api={window.api} />}
       <div className={`app-chrome${chromeHidden ? ' chrome-hidden' : ''}`}>
         <ChromeTopBar
           api={window.api}

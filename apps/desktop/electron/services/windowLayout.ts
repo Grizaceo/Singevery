@@ -44,6 +44,52 @@ export function resizeExpandedWindow(
   return true;
 }
 
+/** Borde o esquina desde el que se redimensiona el overlay. */
+/** 'move' = arrastre de la pestañita: mueve sin cambiar el tamaño. */
+export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'move';
+
+const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'move'];
+
+export function isResizeEdge(value: unknown): value is ResizeEdge {
+  return typeof value === 'string' && (RESIZE_EDGES as readonly string[]).includes(value);
+}
+
+/**
+ * Bounds nuevos al arrastrar `edge` un delta (dx, dy) desde `start`.
+ *
+ * Siempre parte de los bounds del INICIO del arrastre (nunca de los actuales):
+ * así no se acumula error entre eventos. En Windows con escalado (125 %, 150 %)
+ * getSize/setSize no son exactos y el método anterior (renderer: getSize +
+ * screenX) hacía que la ventana solo creciera. Los bordes izquierdo y superior
+ * mueven también el origen para que el borde opuesto quede fijo. Pura.
+ */
+export function resizeFromEdge(
+  start: Rect,
+  edge: ResizeEdge,
+  dx: number,
+  dy: number,
+  minWidth: number = EXPANDED_MIN_WIDTH,
+  minHeight: number = EXPANDED_MIN_HEIGHT,
+): Rect {
+  let { x, y, width, height } = start;
+  if (edge === 'move') {
+    // Tamaño fijo al del inicio: en Windows con escalado, setPosition
+    // redondea el tamaño hacia arriba y la ventana crecía en cada paso.
+    return { x: Math.round(x + dx), y: Math.round(y + dy), width, height };
+  }
+  if (edge.includes('e')) width = Math.max(minWidth, start.width + dx);
+  if (edge.includes('w')) {
+    width = Math.max(minWidth, start.width - dx);
+    x = start.x + start.width - width;
+  }
+  if (edge.includes('s')) height = Math.max(minHeight, start.height + dy);
+  if (edge.includes('n')) {
+    height = Math.max(minHeight, start.height - dy);
+    y = start.y + start.height - height;
+  }
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+}
+
 /**
  * Calcula los bounds de la pill: centrada horizontalmente y pegada arriba del
  * área de trabajo (workArea) del display, con un margen superior.
