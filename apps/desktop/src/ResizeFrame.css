@@ -4,7 +4,10 @@
   --resize-corner: 14px;
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  /* Debajo de la pestañita (1100): donde está ella, el clic es para moverla
+     o volverla intangible, nunca para redimensionar. Las barras (1000) no
+     llegan a los bordes (inset 8px), así que no tapan las zonas. */
+  z-index: 1050;
   pointer-events: none;
 }
 

@@ -553,6 +553,8 @@ export interface DesktopApi {
   resizeBegin?: (edge: string, screenX: number, screenY: number) => Promise<{ ok: boolean }>;
   resizeUpdate?: (screenX: number, screenY: number) => Promise<{ ok: boolean }>;
   resizeEnd?: () => Promise<{ ok: boolean }>;
+  /** Rueda con la pestañita agarrada: escala la ventana (deltaY < 0 agranda). */
+  dragWheel?: (deltaY: number) => Promise<{ ok: boolean }>;
   getPosition: () => Promise<{ ok: boolean; x: number; y: number }>;
   setPosition: (x: number, y: number) => Promise<{ ok: boolean }>;
   /**

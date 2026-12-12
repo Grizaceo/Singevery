@@ -59,6 +59,8 @@ import {
   resizeExpandedWindow,
   resizeFromEdge,
   isResizeEdge,
+  wheelScaleFactor,
+  scaleRectAround,
   EXPANDED_MIN_WIDTH,
   EXPANDED_MIN_HEIGHT,
   type ResizeEdge,
@@ -507,15 +509,45 @@ async function ensureHandleVisible(reason: string): Promise<void> {
   }
 }
 
-/** Arrastre de redimensionado en curso (bordes/esquinas del overlay). */
-let resizeSession: {
+/** Arrastre de redimensionado o movimiento en curso (bordes, esquinas o pestañita). */
+interface ResizeSession {
   edge: ResizeEdge;
   start: Rect;
   /** Cursor global al empezar; null donde el main no lo conoce (Wayland). */
   cursor: { x: number; y: number } | null;
-  /** screenX/screenY del renderer al empezar (fallback en Wayland). */
+  /** screenX/screenY del renderer al empezar y en el último paso (fallback en Wayland). */
   rendererStart: { x: number; y: number };
-} | null = null;
+  rendererLast: { x: number; y: number };
+}
+let resizeSession: ResizeSession | null = null;
+
+/** Desplazamiento del cursor desde el inicio de la sesión. */
+function resizeSessionDelta(s: ResizeSession): { dx: number; dy: number } {
+  if (s.cursor) {
+    const p = screen.getCursorScreenPoint();
+    return { dx: p.x - s.cursor.x, dy: p.y - s.cursor.y };
+  }
+  return { dx: s.rendererLast.x - s.rendererStart.x, dy: s.rendererLast.y - s.rendererStart.y };
+}
+
+/** Aplica los bounds de un paso de la sesión (con el límite de la pestañita al mover). */
+async function applyResizeSessionRect(s: ResizeSession, target: Rect): Promise<void> {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  let rect = target;
+  if (s.edge === 'move' && !hyprland) {
+    // Límite duro: la pestañita nunca puede quedar fuera de la pantalla.
+    const off = handleVisibilityOffset(
+      rect,
+      handleRect ?? defaultHandleRect(rect.width),
+      screen.getAllDisplays().map((d) => d.workArea),
+    );
+    rect = { ...rect, x: rect.x + off.dx, y: rect.y + off.dy };
+  }
+  // Linux con resizable:false fija mínimo = máximo al tamaño actual: bajarlo
+  // antes de cada cambio (ver resizeExpandedWindow).
+  mainWindow.setMinimumSize(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT);
+  await applyBounds(rect);
+}
 
 /** El main conoce el cursor global en Windows, macOS y X11, no en Wayland. */
 function nativeCursorAvailable(): boolean {
@@ -752,6 +784,7 @@ function registerIpcHandlers(): void {
         start,
         cursor: nativeCursorAvailable() ? screen.getCursorScreenPoint() : null,
         rendererStart: { x: Number(screenX) || 0, y: Number(screenY) || 0 },
+        rendererLast: { x: Number(screenX) || 0, y: Number(screenY) || 0 },
       };
       return { ok: true };
     },
@@ -762,34 +795,32 @@ function registerIpcHandlers(): void {
     async (event, screenX: number, screenY: number): Promise<{ ok: boolean }> => {
       const s = resizeSession;
       if (!isTrustedSender(event) || !s || !mainWindow || mainWindow.isDestroyed()) return { ok: false };
-      let dx: number;
-      let dy: number;
-      if (s.cursor) {
-        const p = screen.getCursorScreenPoint();
-        dx = p.x - s.cursor.x;
-        dy = p.y - s.cursor.y;
-      } else {
-        if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return { ok: false };
-        dx = screenX - s.rendererStart.x;
-        dy = screenY - s.rendererStart.y;
-      }
-      let rect = resizeFromEdge(s.start, s.edge, dx, dy);
-      if (s.edge === 'move' && !hyprland) {
-        // Límite duro: la pestañita nunca puede quedar fuera de la pantalla.
-        const off = handleVisibilityOffset(
-          rect,
-          handleRect ?? defaultHandleRect(rect.width),
-          screen.getAllDisplays().map((d) => d.workArea),
-        );
-        rect = { ...rect, x: rect.x + off.dx, y: rect.y + off.dy };
-      }
-      // Linux con resizable:false fija mínimo = máximo al tamaño actual: bajarlo
-      // antes de cada cambio (ver resizeExpandedWindow).
-      mainWindow.setMinimumSize(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT);
-      await applyBounds(rect);
+      if (Number.isFinite(screenX) && Number.isFinite(screenY)) s.rendererLast = { x: screenX, y: screenY };
+      const { dx, dy } = resizeSessionDelta(s);
+      await applyResizeSessionRect(s, resizeFromEdge(s.start, s.edge, dx, dy));
       return { ok: true };
     },
   );
+
+  // Rueda del mouse con la pestañita agarrada: escala la ventana en
+  // proporción al scroll (adelante agranda, atrás achica). Se reescribe el
+  // inicio de la sesión con el tamaño nuevo para que el arrastre siga desde ahí.
+  ipcMain.handle('window:dragWheel', async (event, deltaY: number): Promise<{ ok: boolean }> => {
+    const s = resizeSession;
+    if (!isTrustedSender(event) || !s || s.edge !== 'move' || !mainWindow || mainWindow.isDestroyed()) {
+      return { ok: false };
+    }
+    const factor = wheelScaleFactor(Number(deltaY));
+    if (factor === 1) return { ok: true };
+    const { dx, dy } = resizeSessionDelta(s);
+    const current = resizeFromEdge(s.start, 'move', dx, dy);
+    const anchorX = s.cursor ? screen.getCursorScreenPoint().x : current.x + current.width / 2;
+    const workArea = await workAreaFor(current);
+    const scaled = scaleRectAround(current, factor, anchorX, workArea);
+    s.start = { ...scaled, x: scaled.x - dx, y: scaled.y - dy };
+    await applyResizeSessionRect(s, scaled);
+    return { ok: true };
+  });
 
   ipcMain.handle('window:resizeEnd', (event): { ok: boolean } => {
     if (!isTrustedSender(event)) return { ok: false };

@@ -115,9 +115,20 @@ export function WidgetHandle({
       // Windows/X11: el main mueve la ventana desde su posición inicial con el
       // tamaño fijo (setPosition en Windows con escalado la agrandaba).
       moveCancelRef.current?.();
-      moveCancelRef.current = startWindowResize(api, 'move', e, e.currentTarget, window, (dx, dy) => {
-        if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) draggedRef.current = true;
-      });
+      // Con la pestañita agarrada, la rueda escala la ventana (dragWheel).
+      moveCancelRef.current = startWindowResize(
+        api,
+        'move',
+        e,
+        e.currentTarget,
+        window,
+        (dx, dy) => {
+          if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) draggedRef.current = true;
+        },
+        () => {
+          draggedRef.current = true;
+        },
+      );
     },
     [api, compositorDrag, isLinux],
   );

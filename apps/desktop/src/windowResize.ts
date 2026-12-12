@@ -3,7 +3,7 @@ import type { DesktopApi } from './types';
 /** 'move' = arrastrar la ventana sin cambiar su tamaño (pestañita). */
 export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'move';
 
-type ResizeApi = Pick<DesktopApi, 'resizeBegin' | 'resizeUpdate' | 'resizeEnd'>;
+type ResizeApi = Pick<DesktopApi, 'resizeBegin' | 'resizeUpdate' | 'resizeEnd' | 'dragWheel'>;
 
 interface CaptureTarget {
   setPointerCapture(id: number): void;
@@ -32,20 +32,31 @@ export function startWindowResize(
   target: CaptureTarget,
   surface: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
   onPointerMove?: (dx: number, dy: number) => void,
+  onWheelUsed?: () => void,
 ): () => void {
   const { pointerId } = down;
   let ended = false;
   let began: Promise<boolean> | null = null;
   let pumping: Promise<void> | null = null;
   let pending: { x: number; y: number } | null = null;
+  /** Scroll acumulado (px) aún no enviado; solo al mover con la pestañita. */
+  let wheelAcc = 0;
 
   const run = async (): Promise<void> => {
     try {
       if (!began || !(await began)) return;
-      while (pending) {
-        const next = pending;
-        pending = null;
-        await api.resizeUpdate?.(next.x, next.y);
+      while (pending || wheelAcc) {
+        // Posición primero: la escala se calcula alrededor del cursor actual.
+        if (pending) {
+          const next = pending;
+          pending = null;
+          await api.resizeUpdate?.(next.x, next.y);
+        }
+        if (wheelAcc) {
+          const deltaY = wheelAcc;
+          wheelAcc = 0;
+          await api.dragWheel?.(deltaY);
+        }
       }
     } catch {
       /* el main rechazó o la ventana se cerró: ignorar este paso */
@@ -64,15 +75,30 @@ export function startWindowResize(
     void pump();
   };
 
+  const onWheel = (ev: WheelEvent): void => {
+    if (ended) return;
+    ev.preventDefault();
+    // Normalizar a píxeles: ratones con deltaMode de líneas o páginas.
+    const scale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1;
+    wheelAcc += ev.deltaY * scale;
+    onWheelUsed?.();
+    void pump();
+  };
+  const wheelEnabled = edge === 'move' && !!api.dragWheel;
+
   const finish = (commitLast: PointerLike | null): void => {
     if (ended) return;
     if (commitLast) pending = { x: commitLast.screenX, y: commitLast.screenY };
-    else pending = null;
+    else {
+      pending = null;
+      wheelAcc = 0;
+    }
     ended = true;
     surface.removeEventListener('pointermove', onMove as EventListener);
     surface.removeEventListener('pointerup', onUp as EventListener);
     surface.removeEventListener('pointercancel', onCancel);
     surface.removeEventListener('blur', onCancel);
+    if (wheelEnabled) surface.removeEventListener('wheel', onWheel as EventListener);
     target.removeEventListener('lostpointercapture', onCancel);
     if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
     // Esperar a que salga la última posición antes de cerrar la sesión.
@@ -97,6 +123,8 @@ export function startWindowResize(
   surface.addEventListener('pointerup', onUp as EventListener);
   surface.addEventListener('pointercancel', onCancel);
   surface.addEventListener('blur', onCancel);
+  // passive:false para poder cancelar el scroll de la página mientras se escala.
+  if (wheelEnabled) surface.addEventListener('wheel', onWheel as EventListener, { passive: false });
   target.addEventListener('lostpointercapture', onCancel);
 
   began = Promise.resolve(api.resizeBegin?.(edge, down.screenX, down.screenY))

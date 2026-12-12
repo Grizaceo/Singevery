@@ -90,6 +90,42 @@ export function resizeFromEdge(
   return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
 }
 
+/** Cuánto escala un píxel de rueda (deltaY): una muesca (~100) ≈ 10 %. */
+export const WHEEL_SCALE_PER_PX = 0.001;
+
+/**
+ * Factor de escala por la rueda del mouse: hacia adelante (deltaY < 0)
+ * agranda, hacia atrás achica, proporcional a la cantidad de scroll. Acotado
+ * por evento para que un trackpad muy rápido no dé saltos enormes. Pura.
+ */
+export function wheelScaleFactor(deltaY: number): number {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 1;
+  return Math.min(1.5, Math.max(1 / 1.5, Math.exp(-deltaY * WHEEL_SCALE_PER_PX)));
+}
+
+/**
+ * Escala `rect` por `factor` manteniendo fija la columna `anchorX` (el cursor,
+ * que está sobre la pestañita) y el borde superior (la pestañita está a una
+ * distancia fija de él): así la pestañita no se escapa de debajo del cursor.
+ * Respeta mínimo de producto y máximo (p. ej. el área útil). Pura.
+ */
+export function scaleRectAround(
+  rect: Rect,
+  factor: number,
+  anchorX: number,
+  max: { width: number; height: number },
+  minWidth: number = EXPANDED_MIN_WIDTH,
+  minHeight: number = EXPANDED_MIN_HEIGHT,
+): Rect {
+  const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const width = Math.round(clamp(rect.width * factor, minWidth, max.width));
+  const height = Math.round(clamp(rect.height * factor, minHeight, max.height));
+  // Proporción real aplicada en X (puede diferir del factor por los límites).
+  const fx = rect.width > 0 ? width / rect.width : 1;
+  const x = Math.round(anchorX - (anchorX - rect.x) * fx);
+  return { x, y: rect.y, width, height };
+}
+
 /**
  * Calcula los bounds de la pill: centrada horizontalmente y pegada arriba del
  * área de trabajo (workArea) del display, con un margen superior.

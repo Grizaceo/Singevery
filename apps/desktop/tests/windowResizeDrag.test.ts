@@ -97,3 +97,54 @@ describe('startWindowResize', () => {
     expect(api.resizeUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe('rueda con la pestañita agarrada', () => {
+  it('wheelScaleFactor: adelante agranda, atrás achica, proporcional y acotado', async () => {
+    const { wheelScaleFactor } = await import('../electron/services/windowLayout');
+    expect(wheelScaleFactor(-100)).toBeGreaterThan(1);
+    expect(wheelScaleFactor(100)).toBeLessThan(1);
+    expect(wheelScaleFactor(-200)).toBeGreaterThan(wheelScaleFactor(-100));
+    expect(wheelScaleFactor(-100_000)).toBe(1.5);
+    expect(wheelScaleFactor(0)).toBe(1);
+  });
+  it('scaleRectAround mantiene el cursor y el borde superior, y respeta límites', async () => {
+    const { scaleRectAround } = await import('../electron/services/windowLayout');
+    const r = { x: 100, y: 50, width: 800, height: 600 };
+    const big = scaleRectAround(r, 1.1, 500, { width: 1920, height: 1040 });
+    expect(big).toEqual({ x: 60, y: 50, width: 880, height: 660 });
+    const small = scaleRectAround(r, 0.1, 500, { width: 1920, height: 1040 });
+    expect(small.width).toBe(320);
+    expect(small.height).toBe(200);
+    const capped = scaleRectAround(r, 5, 500, { width: 1920, height: 1040 });
+    expect(capped.width).toBe(1920);
+    expect(capped.height).toBe(1040);
+  });
+  it('acumula la rueda, la envía tras la posición y solo en modo mover', async () => {
+    const target = new Target();
+    const surface = new EventTarget() as unknown as Window;
+    const calls: string[] = [];
+    const api = {
+      resizeBegin: vi.fn(async () => ({ ok: true })),
+      resizeUpdate: vi.fn(async (x: number) => { calls.push(`pos:${x}`); return { ok: true }; }),
+      resizeEnd: vi.fn(async () => ({ ok: true })),
+      dragWheel: vi.fn(async (d: number) => { calls.push(`wheel:${d}`); return { ok: true }; }),
+    };
+    const used = vi.fn();
+    startWindowResize(api, 'move', { pointerId: 1, screenX: 0, screenY: 0 }, target, surface, undefined, used);
+    await flush();
+    surface.dispatchEvent(pointer('pointermove', 10, 0));
+    surface.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY: -100, deltaMode: 0 }));
+    surface.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY: -3, deltaMode: 1 }));
+    await flush(); await flush();
+    expect(calls).toEqual(['pos:10', 'wheel:-199']);
+    expect(used).toHaveBeenCalled();
+
+    const target2 = new Target();
+    const surface2 = new EventTarget() as unknown as Window;
+    startWindowResize(api, 'se', { pointerId: 1, screenX: 0, screenY: 0 }, target2, surface2);
+    await flush();
+    surface2.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY: -100, deltaMode: 0 }));
+    await flush();
+    expect(api.dragWheel).toHaveBeenCalledTimes(1);
+  });
+});
