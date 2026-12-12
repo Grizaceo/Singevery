@@ -790,6 +790,8 @@ export class StateStore {
     this.identity.noteAudioBoundary(kind, at);
   }
 
+  /** Un retroceso menor que esto con la canción terminada no se trata como repetición. */
+  private static readonly REPLAY_MIN_BACKWARD_MS = 20_000;
   /** Margen antes de la duración conocida a partir del cual la canción se da por terminada. */
   private static readonly SONG_END_MARGIN_MS = 15_000;
   /** Sin duración conocida: tiempo tras el inicio de la última línea. */
@@ -1209,6 +1211,26 @@ export class StateStore {
       `[sync] error=${Math.round(decision.errorMs)}ms acción=${decision.action} ` +
         `(mostrado=${Math.round(this.clock.getDisplayedPosition(now))}ms, medido=${Math.round(estimatedNow)}ms)`,
     );
+
+    // Repetición de la misma canción: la letra ya terminó y el reconocedor la
+    // ubica muy atrás. No es un estribillo repetido (eso pasa a mitad de
+    // canción): se re-ancla con el primer match, sin cuarentena y soltando el
+    // hold manual. Caso real: la cuarentena de 3 anclas nunca se completaba
+    // entre los 429 de Shazam y la letra quedaba pegada al final.
+    if (
+      decision.action === 'snap' &&
+      decision.errorMs < -StateStore.REPLAY_MIN_BACKWARD_MS &&
+      this.isCurrentSongOver(now)
+    ) {
+      this.releaseManualHold('repetición');
+      this.pendingAnchor = null;
+      this.lastAutoSuggestion = null;
+      console.log(
+        `[sync] la canción terminó y volvió a empezar → re-ancla en ${Math.round(estimatedNow)}ms`,
+      );
+      this.clock.reanchor(estimatedNow, now);
+      return;
+    }
 
     // Hold manual: el usuario fijó la posición; el ancla de reconocimiento
     // solo queda como sugerencia (la aplicará "Sincronizar" si sigue fresca).

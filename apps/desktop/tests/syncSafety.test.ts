@@ -2,7 +2,9 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 import { StateStore } from '../electron/core/stateStore';
 import type { LyricsService } from '../electron/services/lyrics/lyricsService';
-const lyrics = { synced: true, source: 'test', lines: [{start_ms: 0, text: 'one'}] };
+// Última línea lejos: estas pruebas son de seguridad A MITAD de canción (con la
+// letra terminada, un retroceso de la misma pista es una repetición: songOverSwitch).
+const lyrics = { synced: true, source: 'test', lines: [{start_ms: 0, text: 'one'}, {start_ms: 600000, text: 'end'}] };
 let s: StateStore;
 beforeEach(async () => { vi.useFakeTimers(); vi.setSystemTime(100000); s = new StateStore(null, undefined, { getLyrics: async () => lyrics } as unknown as LyricsService); await s.loadLyricsByMetadata('Known Song', 'Artist', 100000); });
 afterEach(() => { s.stop(); vi.useRealTimers(); });

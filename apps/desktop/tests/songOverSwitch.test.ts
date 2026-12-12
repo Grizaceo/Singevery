@@ -79,4 +79,31 @@ describe('StateStore — cambio inmediato con la canción terminada', () => {
     vi.setSystemTime(6_000);
     expect(await state.applyMatch(match('Other Song', 6_000))).toBe(true);
   });
+
+  it('repetir la misma canción con la letra terminada re-ancla al inicio con un solo match', async () => {
+    const { state, getLyrics } = makeState();
+    await state.loadLyricsByMetadata('Old Song', 'Artist', 240_000, 0);
+    vi.setSystemTime(10_000); // ~250 s: la letra ya terminó
+    expect(await state.applyMatch(match('Old Song', 10_000))).toBe(false); // misma pista: no recarga
+    expect(getLyrics).toHaveBeenCalledTimes(1);
+    expect(state.getDisplayedPosition(10_000)).toBeLessThan(20_000);
+  });
+
+  it('la repetición suelta el modo manual', async () => {
+    const { state } = makeState();
+    await state.loadLyricsByMetadata('Old Song', 'Artist', 180_000, 0);
+    expect(state.seekToLine(1)).toBe(true); // salta a 200 s, hold manual
+    vi.setSystemTime(40_000); // ~240 s
+    await state.applyMatch(match('Old Song', 40_000));
+    expect(state.getDiagnostics().sync.manualHold).toBe(false);
+    expect(state.getDisplayedPosition(40_000)).toBeLessThan(20_000);
+  });
+
+  it('a mitad de canción, un retroceso grande sigue en cuarentena', async () => {
+    const { state } = makeState();
+    await state.loadLyricsByMetadata('Old Song', 'Artist', 150_000, 0);
+    vi.setSystemTime(1_000);
+    await state.applyMatch(match('Old Song', 1_000));
+    expect(state.getDisplayedPosition(1_000)).toBeGreaterThan(140_000);
+  });
 });
