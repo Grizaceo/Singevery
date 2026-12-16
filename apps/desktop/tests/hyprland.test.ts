@@ -6,6 +6,7 @@ import {
   luaString,
   monitorForRect,
   monitorWorkArea,
+  noTitlebarRuleLua,
   overlayRuleLua,
   shellQuote,
   type HyprMonitor,
@@ -60,6 +61,15 @@ describe('hyprland: funciones puras', () => {
     expect(lua).toContain('pin = true');
   });
 
+  it('la regla sin barra solo se inyecta con hyprbars cargado y ancla la misma clase', () => {
+    const lua = noTitlebarRuleLua('singevery-overlay', 'singevery');
+    expect(lua.startsWith('if hl.plugin and hl.plugin.hyprbars then ')).toBe(true);
+    expect(lua).toContain('name = [[singevery-overlay-sin-barra]]');
+    expect(lua).toContain('class = [[^singevery$]]');
+    expect(lua).toContain('["hyprbars:no_bar"] = true');
+    expect(lua.endsWith(' end')).toBe(true);
+  });
+
   it('bindSignature coincide con modmask:tecla de hyprctl binds', () => {
     expect(bindSignature('CTRL + ALT + S')).toBe('12:s');
     expect(bindSignature('SUPER + SHIFT + LEFT')).toBe('65:left');
@@ -90,6 +100,26 @@ describe('HyprlandWindow', () => {
     expect(ok.calls[0][0]).toBe('eval');
     const legacy = fakeHyprctl({ evalOut: 'unknown request' });
     expect(await new HyprlandWindow('singevery', 4242, legacy.run).init(false)).toBe(false);
+  });
+
+  it('init también quita la barra de título de hyprbars (Omarchy la pone a toda ventana flotante)', async () => {
+    const { run, calls } = fakeHyprctl();
+    expect(await new HyprlandWindow('singevery', 4242, run).init(false)).toBe(true);
+    const evals = calls.filter((c) => c[0] === 'eval').map((c) => c[1]);
+    expect(evals).toEqual([
+      overlayRuleLua('singevery-overlay', 'singevery'),
+      noTitlebarRuleLua('singevery-overlay', 'singevery'),
+    ]);
+  });
+
+  it('si quitar la barra falla, la integración sigue activa', async () => {
+    const calls: string[][] = [];
+    const run = async (args: string[]): Promise<string> => {
+      calls.push(args);
+      return args[0] === 'eval' && args[1].includes('hyprbars') ? "error: unknown field 'hyprbars:no_bar'" : 'ok';
+    };
+    expect(await new HyprlandWindow('singevery', 4242, run).init(false)).toBe(true);
+    expect(calls.length).toBe(2);
   });
 
   it('encuentra su ventana por pid y lee bounds reales', async () => {
@@ -160,6 +190,7 @@ describe('HyprlandWindow', () => {
     const evals = calls.map((c) => c[1]);
     expect(evals).toContain('hl.unbind([[CTRL + ALT + S]])');
     expect(evals.some((e) => e.includes('enabled = false'))).toBe(true);
+    expect(evals.some((e) => e.includes('[[singevery-overlay-sin-barra]], enabled = false'))).toBe(true);
   });
 });
 
@@ -246,6 +277,24 @@ describe('HyprlandWindow: click-through (no_focus)', () => {
     const { w, sent } = setup(15);
     await Promise.all([w.setPassthrough(true), w.setPassthrough(false)]);
     expect(sent.map((c) => /value = "(\d)"/.exec(c)?.[1])).toEqual(['1', '0']);
+  });
+});
+
+describe('HyprlandWindow: foco', () => {
+  it('enfoca y sube al frente su propia ventana (sintaxis de Hyprland 0.57)', async () => {
+    const clients = [{ address: '0xabc', pid: 4242, at: [0, 0], size: [760, 560], monitor: 0, mapped: true }];
+    const calls: string[][] = [];
+    const run = async (args: string[]): Promise<string> => {
+      calls.push(args);
+      return args[0] === 'dispatch' ? 'ok' : JSON.stringify(clients);
+    };
+    const w = new HyprlandWindow('singevery', 4242, run);
+    expect(await w.focus()).toBe(true);
+    // bring_to_top({ window }) falla en 0.57 ("expected at most 0 arguments").
+    expect(calls.filter((a) => a[0] === 'dispatch').map((a) => a[1])).toEqual([
+      'hl.dsp.focus({ window = [[address:0xabc]] })',
+      'hl.dsp.window.alter_zorder({ window = [[address:0xabc]], mode = "top" })',
+    ]);
   });
 });
 

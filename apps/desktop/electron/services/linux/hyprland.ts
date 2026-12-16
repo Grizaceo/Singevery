@@ -168,13 +168,41 @@ export function monitorForRect(monitors: HyprMonitor[], rect: Rect): HyprMonitor
   );
 }
 
+/** Regex que casa exactamente con la clase (app_id) de la ventana. */
+function exactClassRegex(windowClass: string): string {
+  return `^${windowClass.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+}
+
 /** Regla de ventana del overlay (expresión Lua para `hyprctl eval`). */
 export function overlayRuleLua(ruleName: string, windowClass: string): string {
-  const match = `^${windowClass.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+  const match = exactClassRegex(windowClass);
   return (
     `hl.window_rule({ name = ${luaString(ruleName)}, match = { class = ${luaString(match)} }, ` +
     'float = true, pin = true, border_size = 0, no_shadow = true, no_blur = true, ' +
     'no_anim = true, opacity = "1 1" })'
+  );
+}
+
+/** Nombre de la regla que quita la barra de título de plugins (hyprbars). */
+export function noTitlebarRuleName(ruleName: string): string {
+  return `${ruleName}-sin-barra`;
+}
+
+/**
+ * Regla que quita la barra de título de hyprbars al overlay. Omarchy (desde
+ * 4.6, dic-2026) carga hyprbars y le pone barra a TODA ventana flotante; el
+ * widget flota, así que aparecía con una barra de 30 px y botones encima de
+ * la letra. border_size = 0 no la quita: es una decoración del plugin.
+ * Va aparte de la regla principal y solo si el plugin está cargado, porque
+ * hl.window_rule rechaza un campo que nadie registró (sin hyprbars, el campo
+ * "hyprbars:no_bar" no existe) y eso tumbaría la regla entera.
+ */
+export function noTitlebarRuleLua(ruleName: string, windowClass: string): string {
+  const match = exactClassRegex(windowClass);
+  return (
+    'if hl.plugin and hl.plugin.hyprbars then ' +
+    `hl.window_rule({ name = ${luaString(noTitlebarRuleName(ruleName))}, match = { class = ${luaString(match)} }, ` +
+    '["hyprbars:no_bar"] = true }) end'
   );
 }
 
@@ -224,6 +252,7 @@ export class HyprlandWindow {
       console.warn('[hyprland] integración no disponible (¿Hyprland sin config Lua?):', errorMessage(err));
       return false;
     }
+    await this.applyNoTitlebarRule();
     if (watchReloads) this.watchConfigReloads();
     return true;
   }
@@ -437,7 +466,9 @@ export class HyprlandWindow {
   /** Foco de teclado + al frente (Electron focus() no activa en Wayland). */
   async focus(): Promise<boolean> {
     const ok = await this.dispatchOnWindow((w) => `hl.dsp.focus({ window = ${w} })`);
-    await this.dispatchOnWindow((w) => `hl.dsp.window.bring_to_top({ window = ${w} })`);
+    // Hyprland 0.57 dejó bring_to_top() sin argumentos (actúa sobre la ventana
+    // activa); alter_zorder sí recibe la ventana, así que no depende del foco.
+    await this.dispatchOnWindow((w) => `hl.dsp.window.alter_zorder({ window = ${w}, mode = "top" })`);
     return ok;
   }
 
@@ -496,6 +527,7 @@ export class HyprlandWindow {
     const cmds = [
       ...this.binds.map((b) => `hl.unbind(${luaString(b.keys)})`),
       `hl.window_rule({ name = ${luaString(this.ruleName)}, enabled = false })`,
+      `if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ name = ${luaString(noTitlebarRuleName(this.ruleName))}, enabled = false }) end`,
     ];
     for (const cmd of cmds) {
       // Fire-and-forget: al salir no se espera a hyprctl.
@@ -555,10 +587,22 @@ export class HyprlandWindow {
     this.events = socket;
   }
 
+  /** Quita la barra de hyprbars si el plugin está; un fallo solo se avisa. */
+  private async applyNoTitlebarRule(): Promise<void> {
+    try {
+      const out = await this.run(['eval', noTitlebarRuleLua(this.ruleName, this.windowClass)]);
+      if (/^(error|unknown)/im.test(out)) throw new Error(out.trim());
+    } catch (err) {
+      console.warn('[hyprland] no se pudo quitar la barra de título de hyprbars:', errorMessage(err));
+    }
+  }
+
   private async reapply(): Promise<void> {
     if (this.disposed) return;
     try {
       await this.run(['eval', overlayRuleLua(this.ruleName, this.windowClass)]);
+      // Omarchy carga hyprbars en cada reload: el reload que lo trae llega aquí.
+      await this.applyNoTitlebarRule();
       await this.registerBinds(this.binds);
       // El reload puede haber reseteado las propiedades de la ventana.
       const passthrough = this.passthrough;
